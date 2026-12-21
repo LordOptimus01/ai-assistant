@@ -1,7 +1,7 @@
 from ollama import chat
 from tools.system_tools import get_pc_stats, get_current_time, open_website
 
-MODEL = "qwen3.5:4b"
+MODEL = "qwen3.5:9b"
 
 TOOLS = {
     "get_pc_stats": get_pc_stats,
