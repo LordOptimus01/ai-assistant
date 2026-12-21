@@ -1,0 +1,17 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python bytecode & cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Local databases & API keys/secrets
+*.db
+*.sqlite3
+.env
+
+# IDE / Editor folders (PyCharm & VS Code)
+.idea/
+.vscode/
