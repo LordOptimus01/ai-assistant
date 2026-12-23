@@ -1,7 +1,8 @@
 import json
 import os
+from tools.ears import listen
+from tools.voice import speak
 from pathlib import Path
-
 from ollama import chat
 from tools.more_tools import APPS, EXTRA_TOOLS
 from tools.system_tools import get_pc_stats, get_current_time, open_website
@@ -106,7 +107,10 @@ if __name__ == "__main__":
     while True:
         user_input = input("You: ").strip()
         if not user_input:
-            continue
+            user_input = listen()
+            if not user_input:
+                continue
+            print(f"You said: {user_input}")
         if user_input.lower() in ("exit", "quit"):
             break
         try:
@@ -115,6 +119,7 @@ if __name__ == "__main__":
             done = f"Failed: {err}"
         if done:
             print(f"AI: {done}\n")
+            speak(done)
             continue
 
         checkpoint = len(messages)
@@ -126,3 +131,4 @@ if __name__ == "__main__":
             continue
         save_memory()
         print(f"AI: {reply}\n")
+        speak(reply)
