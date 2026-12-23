@@ -1,4 +1,11 @@
 import json
+
+import os
+import sys
+from tools import tray
+from tools.live_brain import is_mic_muted, toggle_mic_mute
+from tools.os_tools import OS_TOOLS
+from tools.safety import SAFETY_TOOLS, apply_safety_gates
 from tools.pro_tools import PRO_TOOLS
 from tools.study_tools import STUDY_TOOLS
 from tools.daily_tools import DAILY_TOOLS
@@ -36,6 +43,9 @@ TOOLS.update(DAILY_TOOLS)
 TOOLS.update(PRO_TOOLS)
 TOOLS.update(STUDY_TOOLS)
 TOOLS.update(LECTURE_TOOLS)
+TOOLS.update(OS_TOOLS)
+TOOLS.update(SAFETY_TOOLS)
+TOOLS = apply_safety_gates(TOOLS)
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
@@ -91,6 +101,20 @@ def save_memory():
 if __name__ == "__main__":
     hud.start()
     scheduler.start()
+
+
+    def _quit_from_tray() -> None:
+        hud.close()
+        tray.stop()
+        os._exit(0)
+
+
+    tray.start(
+        on_show_hud=hud.show,
+        on_toggle_mute=toggle_mic_mute,
+        is_muted_fn=is_mic_muted,
+        on_quit=_quit_from_tray,
+    )
     hud.log(f"Core booted on {LIVE_MODEL}")
     print(f"Assistant ready on {LIVE_MODEL}. Say 'Hey Jarvis' to connect, or 'Bye Jarvis' to quit.\n")
 
@@ -116,5 +140,7 @@ if __name__ == "__main__":
 
             if action == "quit":
                 break
+
     finally:
+        tray.stop()
         hud.close()

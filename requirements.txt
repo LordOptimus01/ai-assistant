@@ -10,3 +10,5 @@ psutil
 pillow
 pyautogui
 pyperclip
+pycaw
+pystray

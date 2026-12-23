@@ -26,6 +26,22 @@ MIC_BLOCK = 1600          # 100ms chunks
 SPEAKER_RATE = 24000
 SPEAKER_BLOCK = 1200      # 50ms chunks
 
+_mic_muted = False
+
+
+def is_mic_muted() -> bool:
+    return _mic_muted
+
+
+def toggle_mic_mute() -> bool:
+    global _mic_muted
+    _mic_muted = not _mic_muted
+    hud.log("Mic muted" if _mic_muted else "Mic unmuted")
+    hud.set_subtitle("MIC MUTED (via Tray)" if _mic_muted else "Listening...")
+    if _mic_muted:
+        hud.set_audio_level(0.0)
+    return _mic_muted
+
 
 def _pcm_level(data: bytes, scale: float) -> float:
     if not data:
@@ -155,6 +171,9 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
             try:
                 chunk = await asyncio.wait_for(mic_queue.get(), timeout=0.2)
             except asyncio.TimeoutError:
+                continue
+            if _mic_muted:
+                hud.set_audio_level(0.0)
                 continue
             if not state["ai_speaking"] and speaker_queue.empty():
                 hud.set_audio_level(_pcm_level(chunk, 2400))

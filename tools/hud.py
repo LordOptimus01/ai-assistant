@@ -163,3 +163,37 @@ def close() -> None:
     _send({"type": "shutdown"})
     time.sleep(0.25)
     _close_hud_window()
+
+def show() -> None:
+    """Bring the J.A.R.V.I.S HUD window to the front, or reopen it if closed."""
+    found = False
+    try:
+        user32 = ctypes.windll.user32
+        SW_RESTORE = 9
+        EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def callback(hwnd, _lparam):
+            nonlocal found
+            if user32.IsWindowVisible(hwnd):
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length > 0:
+                    buf = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, buf, length + 1)
+                    if buf.value == WINDOW_TITLE:
+                        user32.ShowWindow(hwnd, SW_RESTORE)
+                        user32.SetForegroundWindow(hwnd)
+                        found = True
+                        return False
+            return True
+
+        user32.EnumWindows(EnumWindowsProc(callback), 0)
+    except Exception:
+        pass
+
+    if not found:
+        url = f"http://{HOST}:{PORT}"
+        browser = _find_chromium()
+        if browser:
+            subprocess.Popen([browser, f"--app={url}", "--start-maximized"])
+        else:
+            webbrowser.open(url)
