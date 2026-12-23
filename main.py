@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 from ollama import chat
+from tools.more_tools import APPS, EXTRA_TOOLS
 from tools.system_tools import get_pc_stats, get_current_time, open_website
 
 MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:9b")
@@ -12,12 +13,38 @@ TOOLS = {
     "get_current_time": get_current_time,
     "open_website": open_website,
 }
+TOOLS.update(EXTRA_TOOLS)
 
 SYSTEM_PROMPT = (
-    "You are a witty, slightly sarcastic personal desktop assistant. "
-    "Use the provided tools whenever the user asks about their PC, the time, or opening a website. "
-    "Keep your replies short and punchy."
+    "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
+    "To do something on the PC you must call a tool, every time, even if you did it before. "
+    "Never say you did something unless a tool result in this turn confirms it. "
+    "Do only what was asked. Keep replies to one or two sentences."
 )
+
+SITES = {
+    "youtube": "https://youtube.com",
+    "yt": "https://youtube.com",
+    "google": "https://google.com",
+    "github": "https://github.com",
+}
+SHORT_NAMES = {"calc": "calculator"}
+
+
+def quick_command(text: str):
+    """Handle simple 'open X' commands in code, so the model can't skip or change them."""
+    target = text.lower().strip(" .!")
+    if target.startswith("open "):
+        target = target[5:].strip()
+    elif target != "calc":
+        return None
+    target = SHORT_NAMES.get(target, target)
+    if target in SITES:
+        return open_website(SITES[target])
+    if target in APPS:
+        return TOOLS["open_app"](target)
+    return None
+
 
 MEMORY_FILE = Path(__file__).with_name("memory.json")
 MAX_HISTORY = 30
@@ -47,6 +74,7 @@ def run_turn(user_text: str) -> str:
             messages=messages,
             tools=list(TOOLS.values()),
             think=False,  # Keeps replies fast; set True if you want deeper reasoning
+            options={"temperature": 0.2},
         )
         messages.append(response.message)
 
@@ -81,6 +109,13 @@ if __name__ == "__main__":
             continue
         if user_input.lower() in ("exit", "quit"):
             break
+        try:
+            done = quick_command(user_input)
+        except Exception as err:
+            done = f"Failed: {err}"
+        if done:
+            print(f"AI: {done}\n")
+            continue
 
         checkpoint = len(messages)
         try:
