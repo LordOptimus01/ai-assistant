@@ -1,7 +1,11 @@
+import json
+import os
+from pathlib import Path
+
 from ollama import chat
 from tools.system_tools import get_pc_stats, get_current_time, open_website
 
-MODEL = "qwen3.5:9b"
+MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:9b")
 
 TOOLS = {
     "get_pc_stats": get_pc_stats,
@@ -15,7 +19,22 @@ SYSTEM_PROMPT = (
     "Keep your replies short and punchy."
 )
 
+MEMORY_FILE = Path(__file__).with_name("memory.json")
+MAX_HISTORY = 30
+
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+if MEMORY_FILE.exists():
+    messages += json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+
+
+def save_memory():
+    history = messages[1:][-MAX_HISTORY:]
+    # Start on a user message so tool results aren't left on their own
+    while history and history[0]["role"] != "user":
+        history.pop(0)
+    messages[1:] = history
+    data = [m if isinstance(m, dict) else m.model_dump(exclude_none=True) for m in history]
+    MEMORY_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def run_turn(user_text: str) -> str:
@@ -62,5 +81,13 @@ if __name__ == "__main__":
             continue
         if user_input.lower() in ("exit", "quit"):
             break
-        reply = run_turn(user_input)
+
+        checkpoint = len(messages)
+        try:
+            reply = run_turn(user_input)
+        except Exception as err:
+            del messages[checkpoint:]
+            print(f"Error: {err}. Is Ollama running and {MODEL} pulled?\n")
+            continue
+        save_memory()
         print(f"AI: {reply}\n")
