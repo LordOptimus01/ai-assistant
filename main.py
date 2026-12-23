@@ -1,5 +1,6 @@
 import json
 import os
+from tools.skills import SKILLS, quick_skill
 from tools.wake import wait_for_wake_word
 from tools.ears import listen
 from tools.voice import speak
@@ -16,6 +17,7 @@ TOOLS = {
     "open_website": open_website,
 }
 TOOLS.update(EXTRA_TOOLS)
+TOOLS.update(SKILLS)
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
@@ -117,7 +119,7 @@ if __name__ == "__main__":
         if user_input.lower() in ("exit", "quit"):
             break
         try:
-            done = quick_command(user_input)
+            done = quick_skill(user_input) or quick_command(user_input)
         except Exception as err:
             done = f"Failed: {err}"
         if done:
