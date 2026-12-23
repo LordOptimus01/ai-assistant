@@ -1,5 +1,6 @@
 import json
 import os
+from tools.wake import wait_for_wake_word
 from tools.ears import listen
 from tools.voice import speak
 from pathlib import Path
@@ -105,12 +106,14 @@ def run_turn(user_text: str) -> str:
 if __name__ == "__main__":
     print(f"Assistant ready on {MODEL}. Type 'exit' to quit.\n")
     while True:
-        user_input = input("You: ").strip()
+        if wait_for_wake_word() == "quit":
+            speak("Bye Sir.")
+            break
+        speak("Yes Sir?")
+        user_input = listen()
         if not user_input:
-            user_input = listen()
-            if not user_input:
-                continue
-            print(f"You said: {user_input}")
+            continue
+        print(f"You said: {user_input}")
         if user_input.lower() in ("exit", "quit"):
             break
         try:
