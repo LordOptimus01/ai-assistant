@@ -1,9 +1,11 @@
 import asyncio
+import hashlib
 import os
 import re
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import edge_tts
 import pygame
@@ -12,6 +14,10 @@ import pyttsx3
 VOICE = "en-GB-RyanNeural"
 RATE = "+5%"
 PITCH = "-5Hz"
+
+# Short fixed phrases that are downloaded once, then played from disk
+CACHE_DIR = Path.home() / ".jarvis_voice_cache"
+CACHED_PHRASES = {"Yes Sir?", "Bye Sir.", "Sorry Sir, something went wrong."}
 
 
 def _clean(text: str) -> str:
@@ -25,9 +31,24 @@ def _clean(text: str) -> str:
     return re.sub(r"[\U00010000-\U0010ffff]", "", text).strip()
 
 
-def _make_mp3(sentence: str, path: str) -> str:
+def _download(sentence: str, path: str) -> None:
     asyncio.run(edge_tts.Communicate(sentence, VOICE, rate=RATE, pitch=PITCH).save(path))
-    return path
+
+
+def _make_mp3(sentence: str, path: str) -> str:
+    if sentence not in CACHED_PHRASES:
+        _download(sentence, path)
+        return path
+
+    # Voice settings are part of the key, so changing them makes new audio
+    key = hashlib.sha256(f"{VOICE}|{RATE}|{PITCH}|{sentence}".encode("utf-8")).hexdigest()
+    cached = CACHE_DIR / f"{key}.mp3"
+    if not cached.exists() or cached.stat().st_size == 0:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        partial = cached.with_suffix(".part")
+        _download(sentence, str(partial))
+        os.replace(partial, cached)  # never leaves a half-written mp3 behind
+    return str(cached)
 
 
 def _play(path: str) -> None:

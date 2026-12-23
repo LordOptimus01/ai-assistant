@@ -1,18 +1,20 @@
 import json
-import os
-from tools.writer import WRITER
+from tools import scheduler
+from tools.builder import BUILDER
+from tools.scheduler import SCHEDULER
+from tools.live_brain import LIVE_MODEL, run_live_session
+from tools.vision import VISION
+from tools.web_search import WEB_SEARCH
+from pathlib import Path
+from tools import hud
 from tools.brain import ask_gemini, MODEL as GEMINI_MODEL
-from tools.brain import ask_gemini
+from tools.more_tools import APPS, EXTRA_TOOLS
 from tools.skills import SKILLS, quick_skill
+from tools.system_tools import get_pc_stats, get_current_time, open_website
 from tools.wake import wait_for_wake_word
 from tools.ears import listen
 from tools.voice import speak
-from pathlib import Path
-from ollama import chat
-from tools.more_tools import APPS, EXTRA_TOOLS
-from tools.system_tools import get_pc_stats, get_current_time, open_website
-
-MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:9b")
+from tools.writer import WRITER
 
 TOOLS = {
     "get_pc_stats": get_pc_stats,
@@ -22,6 +24,10 @@ TOOLS = {
 TOOLS.update(EXTRA_TOOLS)
 TOOLS.update(SKILLS)
 TOOLS.update(WRITER)
+TOOLS.update(VISION)
+TOOLS.update(WEB_SEARCH)
+TOOLS.update(BUILDER)
+TOOLS.update(SCHEDULER)
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
@@ -59,87 +65,48 @@ MAX_HISTORY = 30
 
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 if MEMORY_FILE.exists():
-    messages += json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+    try:
+        messages += json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as err:
+        print(f"(Couldn't load memory, starting fresh: {err})")
 
 
 def save_memory():
     history = messages[1:][-MAX_HISTORY:]
-    # Start on a user message so tool results aren't left on their own
+    # Start on a user message so replies aren't left on their own
     while history and history[0]["role"] != "user":
         history.pop(0)
     messages[1:] = history
-    data = [m if isinstance(m, dict) else m.model_dump(exclude_none=True) for m in history]
-    MEMORY_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
-
-
-def run_turn(user_text: str) -> str:
-    messages.append({"role": "user", "content": user_text})
-
-    # Allow up to 4 tool calls in one turn (prevents infinite loops)
-    for _ in range(4):
-        response = chat(
-            model=MODEL,
-            messages=messages,
-            tools=list(TOOLS.values()),
-            think=False,  # Keeps replies fast; set True if you want deeper reasoning
-            options={"temperature": 0.2},
-        )
-        messages.append(response.message)
-
-        if not response.message.tool_calls:
-            return response.message.content
-
-        for call in response.message.tool_calls:
-            name = call.function.name
-            args = call.function.arguments or {}
-            print(f"  [Tool] Running {name}({args})...")
-
-            fn = TOOLS.get(name)
-            try:
-                result = fn(**args) if fn else f"Error: Unknown tool '{name}'"
-            except Exception as err:
-                result = f"Tool error: {err}"
-
-            messages.append({
-                "role": "tool",
-                "tool_name": name,
-                "content": str(result),
-            })
-
-    return "Hit max tool steps for this request."
+    MEMORY_FILE.write_text(json.dumps(history, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    print(f"Assistant ready on {GEMINI_MODEL}. Say 'Bye Jarvis' to quit.\n")
-    while True:
-        if wait_for_wake_word() == "quit":
-            speak("Bye Sir.")
-            break
-        speak("Yes Sir?")
-        user_input = listen()
-        if not user_input:
-            continue
-        print(f"You said: {user_input}")
-        if user_input.lower() in ("exit", "quit"):
-            break
-        try:
-            done = quick_skill(user_input) or quick_command(user_input)
-        except Exception as err:
-            done = f"Failed: {err}"
-        if done:
-            print(f"AI: {done}\n")
-            speak(done)
-            continue
+    hud.start()
+    scheduler.start()
+    hud.log(f"Core booted on {LIVE_MODEL}")
+    print(f"Assistant ready on {LIVE_MODEL}. Say 'Hey Jarvis' to connect, or 'Bye Jarvis' to quit.\n")
 
-        checkpoint = len(messages)
-        try:
-            reply = ask_gemini(user_input, messages, list(TOOLS.values()), SYSTEM_PROMPT)
-        except Exception as err:
-            print(f"  Gemini failed ({str(err)[:60]}). Using Ollama...")
-            start = len(messages)
-            reply = run_turn(user_input)
-            messages[start:] = [
-                {"role": "user", "content": user_input},
-                {"role": "assistant", "content": reply},
-            ]
-        speak(reply)
+    try:
+        while True:
+            hud.set_state("idle")
+            hud.set_subtitle('Say "Hey Jarvis" to begin.')
+            if wait_for_wake_word() == "quit":
+                hud.set_state("speaking")
+                hud.set_subtitle("Bye Sir.")
+                speak("Bye Sir.")
+                break
+
+            try:
+                action = run_live_session(TOOLS, SYSTEM_PROMPT)
+            except Exception as err:
+                print(f"Live session error: {err}\n")
+                hud.log(f"Live error: {str(err)[:55]}")
+                hud.set_state("speaking")
+                hud.set_subtitle("Live link dropped, Sir.")
+                speak("Live link dropped, Sir.")
+                continue
+
+            if action == "quit":
+                break
+    finally:
+        hud.close()

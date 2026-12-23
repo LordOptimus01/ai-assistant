@@ -7,15 +7,20 @@ from google.genai import types
 
 load_dotenv()
 client = genai.Client()
-MODEL = "gemini-4-hydrogen"
-FALLBACK_MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.8-flash"
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
+HEAVY_MODEL = "gemini-4-hydrogen"
 MAX_HISTORY = 24
 
 BIG_WORDS = ("build", "create", "code", "website", "app", "design", "debug", "explain in detail")
 
 
+def _is_big(text: str) -> bool:
+    return any(word in text.lower() for word in BIG_WORDS)
+
+
 def pick_level(text: str) -> str:
-    return "high" if any(word in text.lower() for word in BIG_WORDS) else "low"
+    return "high" if _is_big(text) else "low"
 
 
 def _logged(fn):
@@ -41,17 +46,25 @@ def ask_gemini(text, messages, tools, system_prompt):
         for m in recent
     ]
     used = []
+    last_result = None
 
     def track(fn):
         logged = _logged(fn)
 
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
+            nonlocal last_result
             used.append(fn.__name__)
-            return logged(*args, **kwargs)
+            last_result = logged(*args, **kwargs)
+            return last_result
         return wrapper
 
-    attempts = [MODEL, MODEL, FALLBACK_MODEL]
+    attempts = (
+        [HEAVY_MODEL, MODEL, FALLBACK_MODEL]
+        if _is_big(text)
+        else [MODEL, FALLBACK_MODEL]
+    )
+
     for number, model in enumerate(attempts):
         try:
             chat = client.chats.create(
@@ -67,14 +80,15 @@ def ask_gemini(text, messages, tools, system_prompt):
             break
         except Exception as err:
             if used:
-                reply = "I ran the task, but lost the connection before I could reply."
+                reply = str(last_result) if last_result else "I ran the task, but lost the connection before I could reply."
                 break
-            busy = getattr(err, "code", None) in (429, 503) or any(c in str(err) for c in ("429", "503"))
-            # Don't retry if a tool already ran, or it would happen twice
-            if not busy or used or number == len(attempts) - 1:
+            code = getattr(err, "code", None)
+            busy = code in (429, 503) or any(c in str(err) for c in ("429", "503"))
+            if not busy or number == len(attempts) - 1:
                 raise
-            print("  Gemini is busy, trying again...")
-            time.sleep(5)
+            next_model = attempts[number + 1]
+            print(f"  [{model} busy ({code or '429/503'}), switching to {next_model}...]")
+            time.sleep(0.5)
 
     messages.append({"role": "user", "content": text})
     messages.append({"role": "assistant", "content": reply})

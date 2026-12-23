@@ -3,6 +3,8 @@ from array import array
 import sounddevice as sd
 import speech_recognition as sr
 
+from tools import hud
+
 SAMPLE_RATE = 16000
 BLOCK = SAMPLE_RATE // 10      # 0.1 second chunks
 SILENCE_TO_STOP = 1.2          # seconds of quiet that end your command
@@ -29,7 +31,9 @@ def listen() -> str:
             for i in range(MAX_SECONDS * 10):
                 data = bytes(stream.read(BLOCK)[0])
                 chunks.append(data)
-                if _loudness(data) > threshold:
+                loud = _loudness(data)
+                hud.set_audio_level(min(1.0, loud / 2200))
+                if loud > threshold:
                     started = True
                     quiet = 0.0
                 else:
@@ -46,4 +50,6 @@ def listen() -> str:
         print("I couldn't understand that.")
     except Exception as err:
         print(f"(Mic error: {err})")
+    finally:
+        hud.set_audio_level(0.0)
     return ""

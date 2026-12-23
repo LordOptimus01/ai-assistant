@@ -1,0 +1,165 @@
+import asyncio
+import ctypes
+import os
+import shutil
+import subprocess
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+import psutil
+from aiohttp import web
+
+HUD_HTML = Path(__file__).resolve().parent.parent / "ui" / "hud.html"
+HOST = "127.0.0.1"
+PORT = 8765
+WINDOW_TITLE = "J.A.R.V.I.S"
+
+_loop: asyncio.AbstractEventLoop | None = None
+_clients: set[web.WebSocketResponse] = set()
+_started = False
+
+
+async def _index(_request):
+    return web.FileResponse(HUD_HTML)
+
+
+async def _ws_handler(request):
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    _clients.add(ws)
+    try:
+        async for _ in ws:
+            pass
+    finally:
+        _clients.discard(ws)
+    return ws
+
+
+async def _broadcast(payload: dict) -> None:
+    dead = []
+    for ws in list(_clients):
+        try:
+            await ws.send_json(payload)
+        except Exception:
+            dead.append(ws)
+    for ws in dead:
+        _clients.discard(ws)
+
+
+async def _stats_loop() -> None:
+    while True:
+        try:
+            cpu = f"{psutil.cpu_percent(interval=None):.0f}%"
+            ram = f"{psutil.virtual_memory().percent:.0f}%"
+            battery = psutil.sensors_battery()
+            bat = f"{battery.percent:.0f}%" if battery else "AC"
+            await _broadcast({"type": "stats", "cpu": cpu, "ram": ram, "bat": bat})
+        except Exception:
+            pass
+        await asyncio.sleep(2)
+
+
+def _run_server() -> None:
+    global _loop
+    _loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(_loop)
+
+    async def main():
+        app = web.Application()
+        app.router.add_get("/", _index)
+        app.router.add_get("/ws", _ws_handler)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, HOST, PORT)
+        await site.start()
+        asyncio.create_task(_stats_loop())
+        await asyncio.Future()
+
+    try:
+        _loop.run_until_complete(main())
+    except OSError as err:
+        print(f"  [HUD] Server failed on port {PORT}: {err}")
+
+
+def _find_chromium() -> str | None:
+    candidates = [
+        shutil.which("chrome"),
+        shutil.which("msedge"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    ]
+    for path in candidates:
+        if path and Path(path).exists():
+            return path
+    return None
+
+
+def start(open_window: bool = True) -> None:
+    global _started
+    if _started:
+        return
+    _started = True
+    threading.Thread(target=_run_server, daemon=True).start()
+    time.sleep(0.35)
+    if open_window:
+        url = f"http://{HOST}:{PORT}"
+        browser = _find_chromium()
+        if browser:
+            subprocess.Popen([browser, f"--app={url}", "--start-maximized"])
+        else:
+            webbrowser.open(url)
+
+
+def _send(payload: dict) -> None:
+    if _loop and _loop.is_running():
+        asyncio.run_coroutine_threadsafe(_broadcast(payload), _loop)
+
+
+def set_state(state: str) -> None:
+    """state: 'idle', 'listening', 'thinking', or 'speaking'"""
+    _send({"type": "state", "value": state})
+
+
+def set_subtitle(text: str) -> None:
+    _send({"type": "subtitle", "text": text})
+
+
+def log(text: str) -> None:
+    _send({"type": "log", "text": text})
+
+
+def set_audio_level(level: float) -> None:
+    _send({"type": "audio", "level": level})
+
+
+def _close_hud_window() -> None:
+    """Close only the dedicated J.A.R.V.I.S HUD window on Windows."""
+    try:
+        user32 = ctypes.windll.user32
+        WM_CLOSE = 0x0010
+        EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def callback(hwnd, _lparam):
+            if user32.IsWindowVisible(hwnd):
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length > 0:
+                    buf = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, buf, length + 1)
+                    if buf.value == WINDOW_TITLE:
+                        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            return True
+
+        user32.EnumWindows(EnumWindowsProc(callback), 0)
+    except Exception:
+        pass
+
+
+def close() -> None:
+    _send({"type": "shutdown"})
+    time.sleep(0.25)
+    _close_hud_window()

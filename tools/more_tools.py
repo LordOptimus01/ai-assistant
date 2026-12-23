@@ -1,4 +1,5 @@
 import ast
+import ctypes
 import json
 import operator
 import os
@@ -10,7 +11,11 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+import psutil
+
 NOTES_FILE = Path(__file__).resolve().parent.parent / "notes.txt"
+HUD_WINDOW_TITLE = "J.A.R.V.I.S"
+WM_CLOSE = 0x0010
 
 # Only these apps can be opened. Add your own here (Windows).
 APPS = {
@@ -23,6 +28,39 @@ APPS = {
     "vs code": "code",
     "pycharm": "pycharm64",
 }
+
+# Friendly app names mapped to Windows executable names for close_app
+CLOSE_TARGETS = {
+    "chrome": ("chrome.exe",),
+    "google chrome": ("chrome.exe",),
+    "edge": ("msedge.exe",),
+    "microsoft edge": ("msedge.exe",),
+    "notepad": ("notepad.exe",),
+    "calculator": ("calculatorapp.exe", "calculator.exe"),
+    "calc": ("calculatorapp.exe", "calculator.exe"),
+    "paint": ("mspaint.exe",),
+    "task manager": ("taskmgr.exe",),
+    "vs code": ("code.exe",),
+    "vscode": ("code.exe",),
+    "pycharm": ("pycharm64.exe",),
+    "spotify": ("spotify.exe",),
+    "discord": ("discord.exe",),
+    "whatsapp": ("whatsapp.exe",),
+    "steam": ("steam.exe",),
+    "vlc": ("vlc.exe",),
+    "blender": ("blender.exe",),
+    "word": ("winword.exe",),
+    "excel": ("excel.exe",),
+    "powerpoint": ("powerpnt.exe",),
+}
+
+# Never kill these processes
+PROTECTED_PROCS = {
+    "python.exe", "pythonw.exe", "explorer.exe", "dwm.exe", "csrss.exe",
+    "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe",
+    "smss.exe", "system", "registry", "applicationframehost.exe",
+}
+BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe"}
 
 
 def _find_pycharm():
@@ -40,7 +78,7 @@ def open_app(name: str) -> str:
     """Open an app on the user's PC.
 
     Args:
-        name: One of: notepad, calculator, paint, file explorer, task manager, vs code, pycharm
+        name: One of: chrome, notepad, calculator, paint, file explorer, task manager, vs code, pycharm
     """
     command = APPS.get(name.lower().strip())
     if not command:
@@ -53,6 +91,113 @@ def open_app(name: str) -> str:
     except OSError as err:
         return f"FAILED to open {name}: {err}"
     return f"Opened {name}."
+
+
+def close_app(name: str) -> str:
+    """Close an open application window on the user's Windows PC.
+
+    Use this when the user asks to close, quit, or shut down an app such as
+    chrome, notepad, calculator, paint, file explorer, spotify, discord, vs code, etc.
+
+    Args:
+        name: Name of the app to close, for example notepad, chrome, or calculator
+    """
+    query = name.lower().strip()
+    if not query:
+        return "Please tell me which app to close."
+
+    user32 = ctypes.windll.user32
+    EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    # Special safe handling for File Explorer folders (never kill explorer.exe itself)
+    if query in ("file explorer", "explorer", "folder", "folders"):
+        closed = 0
+
+        def close_explorer_cb(hwnd, _lparam):
+            nonlocal closed
+            if user32.IsWindowVisible(hwnd):
+                cls_buf = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(hwnd, cls_buf, 256)
+                if cls_buf.value == "CabinetWClass":
+                    user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                    closed += 1
+            return True
+
+        user32.EnumWindows(EnumWindowsProc(close_explorer_cb), 0)
+        return "Closed File Explorer." if closed else "File Explorer isn't open."
+
+    target_exes = set(CLOSE_TARGETS.get(query, ()))
+    if query.endswith(".exe"):
+        target_exes.add(query)
+
+    if target_exes & PROTECTED_PROCS:
+        return f"I can't close {name} because it's a protected system process."
+
+    closed_windows = 0
+
+    def enum_cb(hwnd, _lparam):
+        nonlocal closed_windows
+        if not user32.IsWindowVisible(hwnd):
+            return True
+
+        length = user32.GetWindowTextLengthW(hwnd)
+        title = ""
+        if length > 0:
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value
+
+        # Always keep the J.A.R.V.I.S HUD alive
+        if title == HUD_WINDOW_TITLE:
+            return True
+
+        pid = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        try:
+            proc_name = psutil.Process(pid.value).name().lower()
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            return True
+
+        matched = False
+        if target_exes:
+            if proc_name in target_exes:
+                matched = True
+            elif proc_name == "applicationframehost.exe" and query in title.lower():
+                matched = True
+        else:
+            if proc_name not in PROTECTED_PROCS:
+                if proc_name.removesuffix(".exe") == query:
+                    matched = True
+                elif title and query in title.lower() and proc_name not in BROWSERS:
+                    matched = True
+            elif proc_name == "applicationframehost.exe" and title and query in title.lower():
+                matched = True
+
+        if matched:
+            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            closed_windows += 1
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
+    if closed_windows:
+        return f"Closed {name}."
+
+    # Fallback for tray/background apps (skip browsers so we never kill the HUD process)
+    closed_procs = 0
+    if target_exes and not (target_exes & BROWSERS):
+        my_pid = os.getpid()
+        for proc in psutil.process_iter(["pid", "name"]):
+            try:
+                pname = (proc.info["name"] or "").lower()
+                if pname in target_exes and proc.info["pid"] != my_pid:
+                    proc.terminate()
+                    closed_procs += 1
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
+    if closed_procs:
+        return f"Closed {name}."
+    return f"I couldn't find an open {name} window to close."
 
 
 def search_google(query: str) -> str:
@@ -182,6 +327,8 @@ def lock_pc() -> str:
 
 EXTRA_TOOLS = {
     f.__name__: f
-    for f in (open_app, search_google, search_youtube, get_weather, wikipedia_summary,
-              add_note, read_notes, set_reminder, calculate, lock_pc)
+    for f in (
+        open_app, close_app, search_google, search_youtube, get_weather,
+        wikipedia_summary, add_note, read_notes, set_reminder, calculate, lock_pc,
+    )
 }
