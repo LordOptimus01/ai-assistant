@@ -1,5 +1,8 @@
 import json
 import os
+from tools.writer import WRITER
+from tools.brain import ask_gemini, MODEL as GEMINI_MODEL
+from tools.brain import ask_gemini
 from tools.skills import SKILLS, quick_skill
 from tools.wake import wait_for_wake_word
 from tools.ears import listen
@@ -18,6 +21,7 @@ TOOLS = {
 }
 TOOLS.update(EXTRA_TOOLS)
 TOOLS.update(SKILLS)
+TOOLS.update(WRITER)
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
@@ -106,7 +110,7 @@ def run_turn(user_text: str) -> str:
 
 
 if __name__ == "__main__":
-    print(f"Assistant ready on {MODEL}. Type 'exit' to quit.\n")
+    print(f"Assistant ready on {GEMINI_MODEL}. Say 'Bye Jarvis' to quit.\n")
     while True:
         if wait_for_wake_word() == "quit":
             speak("Bye Sir.")
@@ -129,11 +133,13 @@ if __name__ == "__main__":
 
         checkpoint = len(messages)
         try:
-            reply = run_turn(user_input)
+            reply = ask_gemini(user_input, messages, list(TOOLS.values()), SYSTEM_PROMPT)
         except Exception as err:
-            del messages[checkpoint:]
-            print(f"Error: {err}. Is Ollama running and {MODEL} pulled?\n")
-            continue
-        save_memory()
-        print(f"AI: {reply}\n")
+            print(f"  Gemini failed ({str(err)[:60]}). Using Ollama...")
+            start = len(messages)
+            reply = run_turn(user_input)
+            messages[start:] = [
+                {"role": "user", "content": user_input},
+                {"role": "assistant", "content": reply},
+            ]
         speak(reply)

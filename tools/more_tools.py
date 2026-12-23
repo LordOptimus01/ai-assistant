@@ -1,6 +1,8 @@
 import ast
 import json
 import operator
+import os
+import shutil
 import subprocess
 import threading
 import urllib.parse
@@ -12,29 +14,42 @@ NOTES_FILE = Path(__file__).resolve().parent.parent / "notes.txt"
 
 # Only these apps can be opened. Add your own here (Windows).
 APPS = {
+    "chrome": "chrome",
     "notepad": "notepad",
     "calculator": "calc",
     "paint": "mspaint",
     "file explorer": "explorer",
     "task manager": "taskmgr",
     "vs code": "code",
+    "pycharm": "pycharm64",
 }
+
+
+def _find_pycharm():
+    """PyCharm is often not on PATH, so look in the usual install folders."""
+    for variable, pattern in (("ProgramFiles", "JetBrains/PyCharm*/bin/pycharm64.exe"),
+                              ("LOCALAPPDATA", "Programs/PyCharm*/bin/pycharm64.exe")):
+        root = os.environ.get(variable)
+        found = sorted(Path(root).glob(pattern)) if root else []
+        if found:
+            return str(found[-1])
+    return None
 
 
 def open_app(name: str) -> str:
     """Open an app on the user's PC.
 
     Args:
-        name: One of: notepad, calculator, paint, file explorer, task manager, vs code
+        name: One of: notepad, calculator, paint, file explorer, task manager, vs code, pycharm
     """
-    import os
-    import shutil
-
     command = APPS.get(name.lower().strip())
     if not command:
         return f"Not allowed. Available apps: {', '.join(APPS)}"
+    path = shutil.which(command)
+    if not path and command == "pycharm64":
+        path = _find_pycharm()
     try:
-        os.startfile(shutil.which(command) or command)
+        os.startfile(path or command)
     except OSError as err:
         return f"FAILED to open {name}: {err}"
     return f"Opened {name}."
@@ -72,7 +87,10 @@ def get_weather(city: str) -> str:
     Args:
         city: City name, for example Pune
     """
-    return _fetch(f"https://wttr.in/{urllib.parse.quote(city)}?format=3").strip()
+    try:
+        return _fetch(f"https://wttr.in/{urllib.parse.quote(city)}?format=3").strip()
+    except Exception as err:
+        return f"Sorry, I couldn't get the weather for {city}: {err}"
 
 
 def wikipedia_summary(topic: str) -> str:
@@ -82,8 +100,11 @@ def wikipedia_summary(topic: str) -> str:
         topic: Article title, for example Alan Turing
     """
     title = urllib.parse.quote(topic.strip().replace(" ", "_"), safe="")
-    data = json.loads(_fetch(f"https://en.wikipedia.org/api/rest_v1/page/summary/{title}"))
-    return data.get("extract") or "No summary found."
+    try:
+        data = json.loads(_fetch(f"https://en.wikipedia.org/api/rest_v1/page/summary/{title}"))
+        return data.get("extract") or "No summary found."
+    except Exception as err:
+        return f"Sorry, I couldn't look up {topic} on Wikipedia: {err}"
 
 
 def add_note(text: str) -> str:
@@ -145,7 +166,12 @@ def calculate(expression: str) -> str:
             return OPS[type(node.op)](solve(node.operand))
         raise ValueError("Only basic arithmetic is supported")
 
-    return str(solve(ast.parse(expression, mode="eval").body))
+    try:
+        return str(solve(ast.parse(expression, mode="eval").body))
+    except ZeroDivisionError:
+        return "Sorry, I can't divide by zero."
+    except Exception:
+        return f"Sorry, I couldn't calculate '{expression}'."
 
 
 def lock_pc() -> str:
