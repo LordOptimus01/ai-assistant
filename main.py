@@ -1,4 +1,8 @@
 import json
+from tools.pro_tools import PRO_TOOLS
+from tools.study_tools import STUDY_TOOLS
+from tools.daily_tools import DAILY_TOOLS
+from tools.lecture_tools import LECTURE_TOOLS
 from tools import scheduler
 from tools.builder import BUILDER
 from tools.scheduler import SCHEDULER
@@ -28,6 +32,10 @@ TOOLS.update(VISION)
 TOOLS.update(WEB_SEARCH)
 TOOLS.update(BUILDER)
 TOOLS.update(SCHEDULER)
+TOOLS.update(DAILY_TOOLS)
+TOOLS.update(PRO_TOOLS)
+TOOLS.update(STUDY_TOOLS)
+TOOLS.update(LECTURE_TOOLS)
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "

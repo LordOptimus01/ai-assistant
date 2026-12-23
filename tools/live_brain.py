@@ -9,6 +9,7 @@ from google import genai
 from google.genai import types
 
 from tools import hud
+from tools.pro_tools import get_memory_context
 
 load_dotenv()
 
@@ -70,14 +71,18 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
         for fn in all_tools.values()
     ]
 
+    saved_memory = get_memory_context()
     live_instructions = (
-        f"{system_prompt} "
-        "You are J.A.R.V.I.S, a sharp, composed British desktop AI speaking in real time. "
-        "Address the user as Sir when natural. Keep spoken answers crisp and conversational. "
-        "Always respond in English. "
-        "Before running a slow tool like creating a website or checking the screen, you may give a quick one-line acknowledgment. "
-        "If the user says 'standby', 'sleep', or 'that's all', call enter_standby. "
-        "If the user says 'bye Jarvis', 'goodbye', 'exit', or 'shut down', call shutdown_jarvis."
+            f"{system_prompt} "
+            "You are J.A.R.V.I.S, a sharp, composed British desktop AI and personal study partner speaking in real time. "
+            "Address the user as Sir when natural. Keep spoken answers crisp and conversational. "
+            "Always respond in English. "
+            "When explaining study topics, teach interactively in clear small chunks and check understanding instead of giving long monologues. "
+            "During a viva, ask one question at a time, wait for the answer, probe gently, and call save_viva_report at the end. "
+            "Before running a slow tool like building a project, researching, or preparing notes, give a quick one-line acknowledgment. "
+            "If the user says 'standby', 'sleep', or 'that's all', call enter_standby. "
+            "If the user says 'bye Jarvis', 'goodbye', 'exit', or 'shut down', call shutdown_jarvis."
+            + (f"\n\n{saved_memory}" if saved_memory else "")
     )
 
     config = types.LiveConnectConfig(
