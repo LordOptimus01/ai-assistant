@@ -1,91 +1,112 @@
+import ctypes
 import functools
-import threading
 import time
+from pathlib import Path
+from typing import Callable
 
 from tools import hud
+from tools.logger import get_logger
 
-CONFIRM_TTL_SECONDS = 45
+log = get_logger("safety")
 
-# Apps where closing accidentally could lose open tabs or unsaved work
+# Apps where closing accidentally could lose unsaved work
 RISKY_CLOSE_APPS = {
-    "pycharm", "vs code", "vscode", "blender",
+    "pycharm", "pycharm64", "vs code", "vscode", "code", "blender",
     "chrome", "google chrome", "edge", "microsoft edge",
-    "word", "excel", "powerpoint",
+    "word", "excel", "powerpoint", "davinci resolve", "unreal editor",
 }
 
-_lock = threading.Lock()
-_pending: dict | None = None
+# Win32 MessageBoxW flags
+_MB_YESNO = 0x00000004
+_MB_ICONWARNING = 0x00000030
+_MB_DEFBUTTON2 = 0x00000100   # Default highlight on "No"
+_MB_SETFOREGROUND = 0x00010000
+_MB_TOPMOST = 0x00040000
+_IDYES = 6
+
+RECENT_SCRIPT_SECONDS = 600  # Flag scripts created/edited in the last 10 min
 
 
-def _stage(label: str, fn, args, kwargs) -> str:
-    global _pending
-    with _lock:
-        _pending = {
-            "label": label,
-            "fn": fn,
-            "args": args,
-            "kwargs": kwargs,
-            "expires": time.time() + CONFIRM_TTL_SECONDS,
-        }
-    hud.log(f"Confirm required: {label}")
-    hud.set_subtitle(f"Confirm: {label}? (Say 'yes' or 'cancel')")
-    return (
-        f"CONFIRMATION REQUIRED: '{label}' has NOT been executed yet. "
-        "Ask the user briefly if they are sure they want to proceed. "
-        "If they confirm yes, call confirm_pending_action. If they decline, call cancel_pending_action."
-    )
+def _windows_confirm_dialog(title: str, message: str) -> bool:
+    """Native Windows Yes/No popup that the AI model cannot invoke or bypass."""
+    flags = _MB_YESNO | _MB_ICONWARNING | _MB_DEFBUTTON2 | _MB_SETFOREGROUND | _MB_TOPMOST
+    result = ctypes.windll.user32.MessageBoxW(None, message, title, flags)
+    return result == _IDYES
 
 
-def confirm_pending_action() -> str:
-    """Execute the single risky action that Jarvis just asked the user to confirm."""
-    global _pending
-    with _lock:
-        item = _pending
-        _pending = None
-
-    if not item:
-        return "There is no pending action waiting for confirmation, Sir."
-    if time.time() > item["expires"]:
-        return f"The confirmation window for '{item['label']}' expired. Ask again if you still want to run it."
-
-    hud.log(f"Confirmed: {item['label']}")
-    return item["fn"](*item["args"], **item["kwargs"])
+# Dependency-injectable so pytest can test gates without blocking on a GUI popup
+ConfirmFn = Callable[[str, str], bool]
 
 
-def cancel_pending_action() -> str:
-    """Cancel the pending action waiting for confirmation."""
-    global _pending
-    with _lock:
-        item = _pending
-        _pending = None
+def _inspect_script_warning(script_arg: str) -> str:
+    """Warn clearly if a script is newly generated or inside JarvisBuilds."""
+    try:
+        p = Path(script_arg).expanduser().resolve(strict=False)
+        warnings = []
+        if "jarvisbuilds" in str(p).lower():
+            warnings.append("Located in JarvisBuilds (AI-generated output).")
+        if p.exists():
+            age = time.time() - p.stat().st_mtime
+            if age < RECENT_SCRIPT_SECONDS:
+                warnings.append(f"Recently created/modified ({int(age)}s ago).")
+        return ("\n\nWARNING: " + " ".join(warnings)) if warnings else ""
+    except Exception:
+        return ""
 
-    if not item:
-        return "Nothing was pending, Sir."
-    hud.log(f"Cancelled: {item['label']}")
-    hud.set_subtitle("Action cancelled.")
-    return f"Cancelled '{item['label']}', Sir."
 
-
-def apply_safety_gates(tools_map: dict) -> dict:
-    """Return a copy of tools_map with confirmation prompts wrapping disruptive actions."""
+def apply_safety_gates(tools_map: dict, confirm_fn: ConfirmFn | None = None) -> dict:
+    """Wrap destructive or code-executing tools with mandatory human-only confirmation."""
+    ask = confirm_fn or _windows_confirm_dialog
     guarded = dict(tools_map)
 
-    def _wrap_always(name: str, label_fn):
+    def _gate(name: str, prompt_builder):
         orig = guarded.get(name)
         if not orig:
             return
 
         @functools.wraps(orig)
         def wrapper(*args, **kwargs):
-            return _stage(label_fn(*args, **kwargs), orig, args, kwargs)
+            action_title, details = prompt_builder(*args, **kwargs)
+            hud.log(f"Awaiting human approval: {action_title}")
+            hud.set_subtitle(f"APPROVAL NEEDED // {action_title}")
+            log.warning("Confirmation requested: %s | %s", action_title, details)
+
+            approved = ask(
+                "J.A.R.V.I.S — Confirm Action",
+                f"Allow J.A.R.V.I.S to run this action?\n\n{action_title}\n\n{details}\n\nClick YES only if you explicitly requested this.",
+            )
+            if not approved:
+                log.info("User denied action: %s", action_title)
+                hud.log(f"Denied: {action_title}")
+                hud.set_subtitle("Action cancelled by user.")
+                return f"Cancelled: the user clicked No and denied '{action_title}'."
+
+            log.info("User approved action: %s", action_title)
+            return orig(*args, **kwargs)
 
         guarded[name] = wrapper
 
-    _wrap_always("lock_pc", lambda *a, **k: "Lock Windows PC")
-    _wrap_always("organize_downloads", lambda *a, **k: "Sort Downloads folder into subfolders")
-    _wrap_always(
+    _gate(
+        "run_python_script",
+        lambda *a, **k: (
+            "Run Python Script",
+            f"Script: {k.get('script_path') or (a[0] if a else '<unknown>')}\n"
+            f"Args: {k.get('args', a[1] if len(a) > 1 else '') or '(none)'}"
+            f"{_inspect_script_warning(str(k.get('script_path') or (a[0] if a else '')))}",
+        ),
+    )
+    _gate("lock_pc", lambda *a, **k: ("Lock Windows PC", "This will immediately lock your Windows session."))
+    _gate(
+        "organize_downloads",
+        lambda *a, **k: ("Sort Downloads Folder", "This will move files inside your Downloads folder into subfolders."),
+    )
+    _gate(
         "git_commit",
-        lambda *a, **k: f"Commit all changes in {k.get('project', 'ai-assistant')} as '{(k.get('message') or (a[0] if a else 'checkpoint'))}'",
+        lambda *a, **k: (
+            "Git Commit",
+            f"Project: {k.get('project', 'ai-assistant')}\n"
+            f"Message: {k.get('message') or (a[0] if a else '')}",
+        ),
     )
 
     if "close_app" in guarded:
@@ -95,7 +116,13 @@ def apply_safety_gates(tools_map: dict) -> dict:
         def safe_close(*args, **kwargs):
             app_name = str(kwargs.get("name") or (args[0] if args else "")).lower().strip()
             if app_name in RISKY_CLOSE_APPS:
-                return _stage(f"Close {app_name}", orig_close, args, kwargs)
+                approved = ask(
+                    "J.A.R.V.I.S — Confirm Close App",
+                    f"Close '{app_name}'?\n\nUnsaved work or open tabs may be lost.",
+                )
+                if not approved:
+                    log.info("User denied closing %s", app_name)
+                    return f"Cancelled: the user chose not to close '{app_name}'."
             return orig_close(*args, **kwargs)
 
         guarded["close_app"] = safe_close
@@ -107,7 +134,12 @@ def apply_safety_gates(tools_map: dict) -> dict:
         def safe_cancel(*args, **kwargs):
             ident = str(kwargs.get("identifier") or (args[0] if args else "")).lower().strip()
             if ident == "all":
-                return _stage("Cancel ALL scheduled tasks", orig_cancel, args, kwargs)
+                approved = ask(
+                    "J.A.R.V.I.S — Confirm Clear Reminders",
+                    "Delete ALL scheduled reminders and timers?",
+                )
+                if not approved:
+                    return "Cancelled: kept your scheduled tasks."
             return orig_cancel(*args, **kwargs)
 
         guarded["cancel_scheduled_task"] = safe_cancel
@@ -115,7 +147,5 @@ def apply_safety_gates(tools_map: dict) -> dict:
     return guarded
 
 
-SAFETY_TOOLS = {
-    "confirm_pending_action": confirm_pending_action,
-    "cancel_pending_action": cancel_pending_action,
-}
+# Intentionally empty: the model must NEVER have a tool to self-approve actions.
+SAFETY_TOOLS: dict = {}

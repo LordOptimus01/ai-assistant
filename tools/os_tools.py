@@ -9,7 +9,7 @@ from pathlib import Path
 
 from tools import hud
 
-PROJECTS_DIR = Path(r"D:\Projects")
+from config import PROJECTS_DIR
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # Win32 virtual-key codes for media and volume keys

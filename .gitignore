@@ -1,19 +1,32 @@
-# Virtual environment
+# Secrets & OAuth tokens
+.env
+.env.*
+!.env.example
+credentials.json
+client_secret*.json
+token.json
+
+# Virtual environments & Python caches
 venv/
 .venv/
-
-# Python bytecode & cache
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+.pytest_cache/
 
-# Local databases & API keys/secrets
-*.db
-*.sqlite3
-.env
-
-# IDE / Editor folders (PyCharm & VS Code)
+# IDE & OS
 .idea/
 .vscode/
+.DS_Store
+Thumbs.db
+
+# Runtime logs, local memory & generated media
+jarvis.log*
+*.log
 memory.json
-notes.txt
+reminders.json
+*.wav
+*.mp3
+*.mp4
+JarvisBuilds/
+JarvisStudy/
+JarvisStudio/

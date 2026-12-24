@@ -9,6 +9,7 @@ import psutil
 import pyperclip
 
 from tools import hud
+from tools.path_guard import is_safe_read_path
 from tools.voice import speak
 
 try:
@@ -220,12 +221,11 @@ def find_files(query: str, location: str = "all") -> str:
 
 
 def read_file(path: str, max_lines: int = 120) -> str:
-    """Read a local text or code file inside D:\\Projects or the user's home folder.
+    r"""Read a local text or code file inside D:\Projects or the user's home folder."""
+    allowed, reason = is_safe_read_path(path)
+    if not allowed:
+        return reason
 
-    Args:
-        path: Full path to the file (use find_files first if you don't know the exact path)
-        max_lines: Maximum number of lines to read (up to 250)
-    """
     try:
         target = Path(path).expanduser().resolve()
     except Exception as err:

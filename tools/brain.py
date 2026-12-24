@@ -7,8 +7,7 @@ from google.genai import types
 
 load_dotenv()
 client = genai.Client()
-MODEL = "gemini-3.8-flash"
-FALLBACK_MODEL = "gemini-3.5-flash-lite"
+from config import FAST_MODEL as MODEL, FALLBACK_MODEL
 HEAVY_MODEL = "gemini-4-hydrogen"
 MAX_HISTORY = 24
 

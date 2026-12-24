@@ -2,8 +2,8 @@ import os
 import threading
 from pathlib import Path
 from typing import Callable
-
 from PIL import Image, ImageDraw
+from config import BUILDS_DIR, PROJECTS_DIR
 
 _icon = None
 _on_show_hud: Callable[[], None] | None = None
@@ -32,8 +32,8 @@ def _draw_orb_icon(muted: bool = False) -> Image.Image:
     return img
 
 
-def _open_folder(path_str: str) -> None:
-    p = Path(path_str)
+def _open_folder(path: Path | str) -> None:
+    p = Path(path)
     p.mkdir(parents=True, exist_ok=True)
     os.startfile(p)
 
@@ -77,8 +77,8 @@ def start(
         pystray.MenuItem("Show / Restore HUD", lambda _i, _it: _on_show_hud(), default=True),
         pystray.MenuItem(_mute_label, _toggle_mute),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Open D:\\Projects", lambda _i, _it: _open_folder(r"D:\Projects")),
-        pystray.MenuItem("Open JarvisBuilds", lambda _i, _it: _open_folder(r"D:\Projects\JarvisBuilds")),
+        pystray.MenuItem("Open Projects Folder", lambda _i, _it: _open_folder(PROJECTS_DIR)),
+        pystray.MenuItem("Open JarvisBuilds", lambda _i, _it: _open_folder(BUILDS_DIR)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit J.A.R.V.I.S", _quit),
     )

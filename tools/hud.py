@@ -7,7 +7,8 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
-
+from config import HUD_HOST as HOST
+from config import HUD_PORT as PORT
 import psutil
 from aiohttp import web
 

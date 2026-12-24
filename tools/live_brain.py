@@ -2,7 +2,8 @@ import asyncio
 import queue
 import threading
 from array import array
-
+from config import LIVE_MODEL
+from config import VOICE_NAME
 import sounddevice as sd
 from dotenv import load_dotenv
 from google import genai

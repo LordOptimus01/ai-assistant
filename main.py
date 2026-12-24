@@ -1,51 +1,62 @@
 import json
-
 import os
 import sys
-from tools import tray
-from tools.live_brain import is_mic_muted, toggle_mic_mute
-from tools.os_tools import OS_TOOLS
-from tools.safety import SAFETY_TOOLS, apply_safety_gates
-from tools.pro_tools import PRO_TOOLS
-from tools.study_tools import STUDY_TOOLS
-from tools.daily_tools import DAILY_TOOLS
-from tools.lecture_tools import LECTURE_TOOLS
-from tools import scheduler
-from tools.builder import BUILDER
-from tools.scheduler import SCHEDULER
-from tools.live_brain import LIVE_MODEL, run_live_session
-from tools.vision import VISION
-from tools.web_search import WEB_SEARCH
 from pathlib import Path
-from tools import hud
-from tools.brain import ask_gemini, MODEL as GEMINI_MODEL
-from tools.more_tools import APPS, EXTRA_TOOLS
-from tools.skills import SKILLS, quick_skill
-from tools.system_tools import get_pc_stats, get_current_time, open_website
-from tools.wake import wait_for_wake_word
+
+from tools import hud, scheduler, tray
+from tools.brain import MODEL as GEMINI_MODEL, ask_gemini
+from tools.builder import BUILDER
+from tools.daily_tools import DAILY_TOOLS
 from tools.ears import listen
+from tools.lecture_tools import LECTURE_TOOLS
+from tools.live_brain import LIVE_MODEL, is_mic_muted, run_live_session, toggle_mic_mute
+from tools.logger import setup_logging
+from tools.more_tools import APPS, EXTRA_TOOLS
+from tools.os_tools import OS_TOOLS
+from tools.pro_tools import PRO_TOOLS
+from tools.safety import apply_safety_gates
+from tools.scheduler import SCHEDULER
+from tools.skills import SKILLS, quick_skill
+from tools.study_tools import STUDY_TOOLS
+from tools.system_tools import get_current_time, get_pc_stats, open_website
+from tools.vision import VISION
 from tools.voice import speak
+from tools.wake import wait_for_wake_word
+from tools.web_search import WEB_SEARCH
 from tools.writer import WRITER
+
+log = setup_logging()
+
+
+def _register_tools(registry: dict, new_tools: dict, source: str) -> None:
+    for name, fn in new_tools.items():
+        if name in registry:
+            log.warning("Duplicate tool '%s' overwritten by %s — merge or delete one!", name, source)
+        registry[name] = fn
 
 TOOLS = {
     "get_pc_stats": get_pc_stats,
     "get_current_time": get_current_time,
     "open_website": open_website,
 }
-TOOLS.update(EXTRA_TOOLS)
-TOOLS.update(SKILLS)
-TOOLS.update(WRITER)
-TOOLS.update(VISION)
-TOOLS.update(WEB_SEARCH)
-TOOLS.update(BUILDER)
-TOOLS.update(SCHEDULER)
-TOOLS.update(DAILY_TOOLS)
-TOOLS.update(PRO_TOOLS)
-TOOLS.update(STUDY_TOOLS)
-TOOLS.update(LECTURE_TOOLS)
-TOOLS.update(OS_TOOLS)
-TOOLS.update(SAFETY_TOOLS)
+_register_tools(TOOLS, EXTRA_TOOLS, "more_tools")
+_register_tools(TOOLS, WRITER, "writer")
+_register_tools(TOOLS, VISION, "vision")
+_register_tools(TOOLS, WEB_SEARCH, "web_search")
+_register_tools(TOOLS, PRO_TOOLS, "pro_tools")
+_register_tools(TOOLS, DAILY_TOOLS, "daily_tools")
+_register_tools(TOOLS, STUDY_TOOLS, "study_tools")
+_register_tools(TOOLS, LECTURE_TOOLS, "lecture_tools")
+_register_tools(TOOLS, BUILDER, "builder")
+_register_tools(TOOLS, SCHEDULER, "scheduler")
+_register_tools(TOOLS, OS_TOOLS, "os_tools")
+
 TOOLS = apply_safety_gates(TOOLS)
+def _register_tools(registry: dict, new_tools: dict, source: str) -> None:
+    for name, fn in new_tools.items():
+        if name in registry:
+            log.warning("Duplicate tool '%s' overwritten by %s — merge or delete one!", name, source)
+        registry[name] = fn
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
@@ -99,6 +110,14 @@ def save_memory():
 
 
 if __name__ == "__main__":
+    log = setup_logging()
+    log.info("Starting J.A.R.V.I.S...")
+    from tools.single_instance import acquire_single_instance
+
+    if not acquire_single_instance():
+        log.info("Another J.A.R.V.I.S instance is already running — focusing existing HUD and exiting.")
+        hud.show()
+        sys.exit(0)
     hud.start()
     scheduler.start()
 
