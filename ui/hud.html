@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>J.A.R.V.I.S</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at center, #0c0702 0%, #030204 42%, #000000 100%);
+    color: #ffd97d;
+    font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    user-select: none;
+    transition: color 0.45s ease, background 0.6s ease;
+  }
+  body.doom-mode {
+    background: radial-gradient(circle at center, #02140a 0%, #010704 45%, #000000 100%);
+    color: #86efac;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .hud-top-left {
+    position: fixed; top: 24px; left: 28px; z-index: 10;
+  }
+  .brand {
+    font-size: 18px; letter-spacing: 8px; font-weight: 700;
+    color: #ffe8a3; text-shadow: 0 0 16px rgba(255, 185, 35, 0.85);
+    transition: color 0.45s ease, text-shadow 0.45s ease;
+  }
+  body.doom-mode .brand {
+    color: #bbf7d0; text-shadow: 0 0 18px rgba(34, 197, 94, 0.92);
+  }
+  .sub-status {
+    margin-top: 6px; font-size: 11px; letter-spacing: 2.5px;
+    color: rgba(255, 210, 115, 0.65); display: flex; align-items: center; gap: 8px;
+    transition: color 0.45s ease;
+  }
+  body.doom-mode .sub-status { color: rgba(134, 239, 172, 0.72); }
+
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #ffb703;
+    box-shadow: 0 0 12px #ffb703; transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .hud-top-right {
+    position: fixed; top: 24px; right: 28px; z-index: 10;
+    text-align: right; font-size: 11px; letter-spacing: 1.5px;
+    color: rgba(255, 210, 120, 0.68); line-height: 1.8;
+    transition: color 0.45s ease;
+  }
+  .hud-top-right span { color: #ffefb8; transition: color 0.45s ease; }
+  body.doom-mode .hud-top-right { color: rgba(134, 239, 172, 0.68); }
+  body.doom-mode .hud-top-right span { color: #dcfce7; }
+
+  .hud-logs {
+    position: fixed; top: 96px; left: 28px; bottom: 110px; width: 320px; z-index: 10;
+    overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+    font-size: 10.5px; line-height: 1.45; color: rgba(255, 205, 110, 0.52);
+    mask-image: linear-gradient(to bottom, transparent 0%, black 22%, black 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 22%, black 100%);
+    pointer-events: none;
+    transition: color 0.45s ease;
+  }
+  body.doom-mode .hud-logs { color: rgba(134, 239, 172, 0.58); }
+  .log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-time { color: rgba(255, 175, 45, 0.45); margin-right: 6px; }
+  body.doom-mode .log-time { color: rgba(52, 211, 153, 0.5); }
+
+  .hud-bottom {
+    position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%);
+    z-index: 10; width: min(760px, 88vw); text-align: center;
+  }
+  .state-pill {
+    display: inline-block; padding: 4px 14px; margin-bottom: 10px;
+    border: 1px solid rgba(255, 190, 60, 0.38); border-radius: 999px;
+    background: rgba(18, 11, 2, 0.65); backdrop-filter: blur(6px);
+    font-size: 10.5px; letter-spacing: 3px; text-transform: uppercase;
+    color: #ffe8a3; text-shadow: 0 0 10px rgba(255, 180, 35, 0.7);
+    transition: all 0.45s ease;
+  }
+  body.doom-mode .state-pill {
+    border-color: rgba(34, 197, 94, 0.55);
+    background: rgba(4, 24, 12, 0.75);
+    color: #bbf7d0; text-shadow: 0 0 12px rgba(34, 197, 94, 0.85);
+  }
+  .caption {
+    font-size: 14px; line-height: 1.5; color: rgba(255, 242, 205, 0.94);
+    text-shadow: 0 0 12px rgba(255, 175, 30, 0.38);
+    min-height: 22px;
+    transition: color 0.45s ease, text-shadow 0.45s ease;
+  }
+  body.doom-mode .caption {
+    color: rgba(220, 252, 231, 0.96);
+    text-shadow: 0 0 14px rgba(34, 197, 94, 0.5);
+  }
+</style>
+</head>
+<body>
+  <canvas id="core"></canvas>
+
+  <div class="hud-top-left">
+    <div class="brand" id="brand">J.A.R.V.I.S</div>
+    <div class="sub-status"><div class="dot" id="dot"></div><span id="conn">CONNECTING...</span></div>
+  </div>
+
+  <div class="hud-top-right">
+    <div id="clock">--:--:--</div>
+    <div>CPU <span id="cpu">--%</span> &nbsp;|&nbsp; RAM <span id="ram">--%</span> &nbsp;|&nbsp; BAT <span id="bat">--</span></div>
+  </div>
+
+  <div class="hud-logs" id="logs"></div>
+
+  <div class="hud-bottom">
+    <div class="state-pill" id="state-pill">STANDBY</div>
+    <div class="caption" id="caption">Say "Hey Jarvis" to begin.</div>
+  </div>
+
+<script>
+const canvas = document.getElementById("core");
+const ctx = canvas.getContext("2d");
+const brandEl = document.getElementById("brand");
+const logsEl = document.getElementById("logs");
+const statePill = document.getElementById("state-pill");
+const captionEl = document.getElementById("caption");
+const connEl = document.getElementById("conn");
+const dotEl = document.getElementById("dot");
+
+let W = 0, H = 0, CX = 0, CY = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  CX = W / 2; CY = H / 2;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function addLog(text) {
+  const line = document.createElement("div");
+  line.className = "log-line";
+  const t = new Date().toTimeString().slice(0, 8);
+  line.innerHTML = `<span class="log-time">[${t}]</span>${String(text).replace(/</g, "&lt;")}`;
+  logsEl.appendChild(line);
+  while (logsEl.children.length > 26) logsEl.removeChild(logsEl.firstChild);
+}
+
+window.addEventListener("error", (e) => {
+  addLog(`HUD JS Error: ${e.message}`);
+});
+
+// Live clock
+function updateClock() {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString();
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// Solar gold & Doom emerald states
+const STATE_STYLE = {
+  idle:      { label: "STANDBY",   speed: 0.0045, hue: 38,  doomHue: 142, dot: "#ffb703", doomDot: "#22c55e" },
+  listening: { label: "LISTENING", speed: 0.0110, hue: 46,  doomHue: 150, dot: "#ffe066", doomDot: "#4ade80" },
+  thinking:  { label: "THINKING",  speed: 0.0185, hue: 28,  doomHue: 132, dot: "#ff7b00", doomDot: "#10b981" },
+  speaking:  { label: "SPEAKING",  speed: 0.0125, hue: 43,  doomHue: 146, dot: "#fff1a8", doomDot: "#86efac" },
+};
+
+let state = "idle";
+let persona = "jarvis"; // "jarvis" | "shattered" | "doom"
+let targetAudio = 0, smoothAudio = 0;
+let mouseX = 0, mouseY = 0;
+
+// Doom Shatter & Battleworld Planetary Convergence Physics
+let shatterAmount = 0;
+let targetShatter = 0;
+let doomBlend = 0;
+let targetDoomBlend = 0;
+let convergeTarget = 0;
+let smoothConverge = 0;
+let shockwave = 0;
+let flashAlpha = 0;
+let screenShake = 0;
+
+window.addEventListener("mousemove", (e) => {
+  mouseX = (e.clientX / Math.max(1, W) - 0.5) * 0.6;
+  mouseY = (e.clientY / Math.max(1, H) - 0.5) * 0.6;
+});
+
+// 7 Battleworld planetary cluster anchors in 3D space
+const PLANETS = [
+  { dx: -1.65, dy: -0.78, dz:  0.45, orbit:  0.55, spin:  1.4, miniR: 0.28 },
+  { dx:  1.72, dy: -0.62, dz: -0.55, orbit: -0.48, spin: -1.6, miniR: 0.30 },
+  { dx: -1.45, dy:  0.86, dz: -0.62, orbit:  0.42, spin:  1.2, miniR: 0.25 },
+  { dx:  1.52, dy:  0.82, dz:  0.58, orbit: -0.62, spin: -1.3, miniR: 0.27 },
+  { dx:  0.08, dy: -1.42, dz: -0.35, orbit:  0.68, spin:  1.8, miniR: 0.24 },
+  { dx: -0.22, dy:  1.38, dz:  0.65, orbit: -0.52, spin: -1.5, miniR: 0.26 },
+  { dx:  0.88, dy:  0.06, dz: -1.35, orbit:  0.58, spin:  1.7, miniR: 0.22 },
+];
+
+// 3D Solar Fibonacci Sphere (1,250 particles)
+const SPHERE_COUNT = 1250;
+const spherePts = [];
+const golden = Math.PI * (3 - Math.sqrt(5));
+for (let i = 0; i < SPHERE_COUNT; i++) {
+  const y = 1 - (i / (SPHERE_COUNT - 1)) * 2;
+  const r = Math.sqrt(Math.max(0, 1 - y * y));
+  const theta = golden * i;
+  const px = Math.cos(theta) * r;
+  const py = y;
+  const pz = Math.sin(theta) * r;
+
+  const clusterIdx = i % PLANETS.length;
+  const isDebris = (i % 7 === 0);
+  const ly = 1 - (((i * 37) % 100) / 99) * 2;
+  const lr = Math.sqrt(Math.max(0, 1 - ly * ly));
+  const lTheta = golden * (i * 13);
+
+  spherePts.push({
+    x: px, y: py, z: pz,
+    cluster: clusterIdx,
+    isDebris,
+    lx: Math.cos(lTheta) * lr,
+    ly,
+    lz: Math.sin(lTheta) * lr,
+    debrisScale: 1.45 + Math.random() * 1.45,
+    phase: Math.random() * Math.PI * 2,
+    size: 0.95 + Math.random() * 1.6,
+    hueShift: (Math.random() - 0.5) * 14,
+  });
+}
+
+// Deep-space starfield + solar dust
+const STAR_COUNT = 520;
+const stars = [];
+for (let i = 0; i < STAR_COUNT; i++) {
+  const warm = Math.random() < 0.38;
+  stars.push({
+    x: (Math.random() - 0.5) * 2.2,
+    y: (Math.random() - 0.5) * 2.2,
+    z: Math.random() * 600 + 80,
+    vx: (Math.random() - 0.5) * 0.00012,
+    vy: (Math.random() - 0.5) * 0.00012,
+    size: 0.55 + Math.random() * 1.35,
+    twinkle: Math.random() * Math.PI * 2,
+    speed: 1 + Math.random() * 2.5,
+    warm,
+    hue: warm ? 38 + Math.random() * 14 : 210 + Math.random() * 25,
+    sat: warm ? 85 : 35,
+    baseAlpha: 0.2 + Math.random() * 0.65,
+  });
+}
+
+function updateChromeColors() {
+  const cfg = STATE_STYLE[state] || STATE_STYLE.idle;
+  const isDoom = (persona === "doom");
+  document.body.classList.toggle("doom-mode", isDoom);
+  brandEl.textContent = isDoom ? "DOCTOR DOOM" : "J.A.R.V.I.S";
+  const dotCol = isDoom ? cfg.doomDot : cfg.dot;
+  dotEl.style.background = dotCol;
+  dotEl.style.boxShadow = `0 0 12px ${dotCol}`;
+  if (persona === "shattered") {
+    statePill.textContent = "CORE SHATTERED";
+  } else if (isDoom && state === "idle") {
+    statePill.textContent = "DOOM // STANDBY";
+  } else {
+    statePill.textContent = isDoom ? `DOOM // ${cfg.label}` : cfg.label;
+  }
+}
+
+function triggerOrbBlast() {
+  persona = "shattered";
+  convergeTarget = 0;
+  smoothConverge = 0;
+  targetShatter = 1.0;
+  targetDoomBlend = 0.0;
+  shockwave = 1.0;
+  flashAlpha = 0.85;
+  screenShake = 14;
+  updateChromeColors();
+}
+
+function updateConverge(progress) {
+  if (persona !== "shattered") persona = "shattered";
+  convergeTarget = Math.max(0, Math.min(1, progress));
+  targetShatter = 1.0 - convergeTarget * 0.88;
+  targetDoomBlend = convergeTarget;
+}
+
+function triggerDoomActivate(withImpact = true) {
+  const alreadyDoom = (persona === "doom");
+  persona = "doom";
+  convergeTarget = 1.0;
+  targetShatter = 0.0;
+  targetDoomBlend = 1.0;
+  if (withImpact && !alreadyDoom) {
+    shockwave = 1.0;
+    flashAlpha = 0.92;
+    screenShake = 18;
+  }
+  updateChromeColors();
+}
+
+function triggerJarvisRestore(withImpact = true) {
+  const alreadyJarvis = (persona === "jarvis" && shatterAmount < 0.05);
+  persona = "jarvis";
+  convergeTarget = 0.0;
+  targetShatter = 0.0;
+  targetDoomBlend = 0.0;
+  if (withImpact && !alreadyJarvis) {
+    shockwave = 0.75;
+    flashAlpha = 0.45;
+  }
+  updateChromeColors();
+}
+
+let rotY = 0, rotX = 0, time = 0;
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function project(x, y, z, cx, cy) {
+  const fov = 620;
+  const scale = fov / Math.max(90, fov + z);
+  return { x: cx + x * scale, y: cy + y * scale, s: scale };
+}
+
+function drawRing(radius, tiltX, tiltY, rotZ, hue, alpha, dashed, cx, cy) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.beginPath();
+  const steps = 96;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2 + rotZ;
+    const x = Math.cos(a) * radius;
+    const y = Math.sin(a) * radius;
+    const y1 = y * Math.cos(tiltX);
+    const z1 = y * Math.sin(tiltX);
+    const x2 = x * Math.cos(tiltY) + z1 * Math.sin(tiltY);
+    const z2 = -x * Math.sin(tiltY) + z1 * Math.cos(tiltY);
+    const p = project(x2, y1, z2, cx, cy);
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.strokeStyle = `hsla(${hue}, 100%, 64%, ${alpha})`;
+  ctx.lineWidth = 1.3;
+  if (dashed) ctx.setLineDash([6, 10]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function render() {
+  time += 0.016;
+  const cfg = STATE_STYLE[state] || STATE_STYLE.idle;
+  const synthPulse = (state === "speaking" && targetAudio < 0.02)
+    ? 0.35 + Math.abs(Math.sin(time * 9.5) * Math.cos(time * 4.3)) * 0.65
+    : targetAudio;
+  smoothAudio += (synthPulse - smoothAudio) * 0.18;
+
+  const shatterLerp = targetShatter > shatterAmount ? 0.14 : 0.11;
+  shatterAmount += (targetShatter - shatterAmount) * shatterLerp;
+  doomBlend += (targetDoomBlend - doomBlend) * 0.09;
+  smoothConverge += (convergeTarget - smoothConverge) * 0.18;
+
+  let ox = 0, oy = 0;
+  if (screenShake > 0.2) {
+    ox = (Math.random() - 0.5) * screenShake;
+    oy = (Math.random() - 0.5) * screenShake;
+    screenShake *= 0.87;
+  } else {
+    screenShake = 0;
+  }
+  const cx = CX + ox;
+  const cy = CY + oy;
+
+  const activeHue = lerp(cfg.hue, cfg.doomHue, doomBlend);
+  rotY += cfg.speed * (1 + doomBlend * 0.25 + shatterAmount * 0.5) + smoothAudio * 0.009;
+  rotX += (mouseY - rotX) * 0.04;
+  const yaw = rotY + mouseX * 1.4;
+
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, W, H);
+
+  for (const s of stars) {
+    s.x += s.vx;
+    s.y += s.vy;
+    if (s.x > 1.1) s.x = -1.1;
+    if (s.x < -1.1) s.x = 1.1;
+    if (s.y > 1.1) s.y = -1.1;
+    if (s.y < -1.1) s.y = 1.1;
+    const sx = cx + s.x * (W * 0.55) - mouseX * 28;
+    const sy = cy + s.y * (H * 0.55) - mouseY * 28;
+    const flick = 0.55 + 0.45 * Math.sin(time * s.speed + s.twinkle);
+    const starHue = s.warm ? lerp(s.hue, 145, doomBlend) : s.hue;
+    ctx.fillStyle = `hsla(${starHue}, ${s.sat}%, 88%, ${s.baseAlpha * flick})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const baseR = Math.min(W, H) * 0.215;
+  const pulseR = baseR * (1 + Math.sin(time * 2.2) * 0.022 + smoothAudio * 0.14);
+
+  const coreVisibility = Math.max(0.28, 1 - shatterAmount * 0.65 + smoothConverge * 0.45);
+  const corona = ctx.createRadialGradient(cx, cy, pulseR * 0.04, cx, cy, pulseR * 2.35);
+  corona.addColorStop(0.00, `hsla(${activeHue + 10}, 100%, 92%, ${(0.42 + smoothAudio * 0.25) * coreVisibility})`);
+  corona.addColorStop(0.22, `hsla(${activeHue + 4}, 100%, 58%, ${(0.30 + smoothAudio * 0.20) * coreVisibility})`);
+  corona.addColorStop(0.50, `hsla(${activeHue - 10}, 100%, 40%, ${(0.13 + smoothAudio * 0.10) * coreVisibility})`);
+  corona.addColorStop(0.78, `hsla(${activeHue - 16}, 95%, 20%, 0.04)`);
+  corona.addColorStop(1.00, "rgba(0,0,0,0)");
+  ctx.fillStyle = corona;
+  ctx.fillRect(0, 0, W, H);
+
+  // Compute live 3D positions of the 7 Battleworld planetary clusters when shattered
+  const planetPos = [];
+  if (shatterAmount > 0.005) {
+    const vortexTwist = smoothConverge * 3.8;
+    for (let i = 0; i < PLANETS.length; i++) {
+      const p = PLANETS[i];
+      const ang = time * p.orbit + vortexTwist;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const px = (p.dx * ca - p.dz * sa) * pulseR * shatterAmount;
+      const py = (p.dy + Math.sin(time * 1.4 + i) * 0.12) * pulseR * shatterAmount;
+      const pz = (p.dx * sa + p.dz * ca) * pulseR * shatterAmount;
+      planetPos.push({ x: px, y: py, z: pz, miniR: p.miniR * pulseR, spin: p.spin });
+    }
+
+    if (smoothConverge > 0.06) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const pp of planetPos) {
+        const proj = project(pp.x, pp.y, pp.z, cx, cy);
+        const grad = ctx.createLinearGradient(cx, cy, proj.x, proj.y);
+        grad.addColorStop(0, `hsla(${activeHue + 8}, 100%, 72%, ${smoothConverge * 0.65})`);
+        grad.addColorStop(1, `hsla(${activeHue}, 100%, 55%, ${smoothConverge * 0.18})`);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.5 + smoothConverge * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(proj.x, proj.y);
+        ctx.stroke();
+
+        const pGlow = ctx.createRadialGradient(proj.x, proj.y, 1, proj.x, proj.y, pp.miniR * proj.s * 1.6);
+        pGlow.addColorStop(0, `hsla(${activeHue + 6}, 100%, 65%, ${0.32 * shatterAmount})`);
+        pGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = pGlow;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, pp.miniR * proj.s * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  const ringExpand = 1 + shatterAmount * 0.85;
+  const ringFade = Math.max(0.04, 1 - shatterAmount * 0.92);
+  drawRing(pulseR * 1.24 * ringExpand, 1.15 + Math.sin(time * 0.5) * 0.15, yaw * 0.4, time * 0.45, activeHue + 4, 0.36 * ringFade, true, cx, cy);
+  drawRing(pulseR * 1.40 * ringExpand, -0.85, -yaw * 0.3, -time * 0.3, activeHue - 6, 0.22 * ringFade, false, cx, cy);
+  drawRing(pulseR * 0.62 * ringExpand, 0.4 + rotX, yaw * 0.9, time * 0.9, activeHue + 10, 0.42 * ringFade, true, cx, cy);
+
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+  for (const pt of spherePts) {
+    const wave = 1 + Math.sin(time * 4.2 + pt.phase) * (0.028 + smoothAudio * 0.10);
+    const r = pulseR * wave;
+    const x = pt.x * r, y = pt.y * r, z = pt.z * r;
+
+    let x1 = x * cosY + z * sinY;
+    const z1 = -x * sinY + z * cosY;
+    let y2 = y * cosX - z1 * sinX;
+    let z2 = y * sinX + z1 * cosX;
+
+    if (shatterAmount > 0.005 && planetPos.length === PLANETS.length) {
+      let sx, sy, sz;
+      if (pt.isDebris) {
+        const dScale = 1 + shatterAmount * pt.debrisScale;
+        const twist = shatterAmount * 1.6 + smoothConverge * 3.2;
+        const ct = Math.cos(twist), st = Math.sin(twist);
+        sx = (x1 * ct - z2 * st) * dScale;
+        sy = y2 * dScale + Math.sin(time * 2.4 + pt.phase) * 18 * shatterAmount;
+        sz = (x1 * st + z2 * ct) * dScale;
+      } else {
+        const pp = planetPos[pt.cluster];
+        const pa = time * pp.spin + pt.phase * 0.15;
+        const cp = Math.cos(pa), sp = Math.sin(pa);
+        const lrx = (pt.lx * cp + pt.lz * sp) * pp.miniR;
+        const lrz = (-pt.lx * sp + pt.lz * cp) * pp.miniR;
+        sx = pp.x + lrx;
+        sy = pp.y + pt.ly * pp.miniR;
+        sz = pp.z + lrz;
+      }
+      x1 = lerp(x1, sx, shatterAmount);
+      y2 = lerp(y2, sy, shatterAmount);
+      z2 = lerp(z2, sz, shatterAmount);
+    }
+
+    const pr = project(x1, y2, z2, cx, cy);
+    const depth = Math.max(0, Math.min(1, (z2 + pulseR * 1.3) / (2.6 * pulseR)));
+    const alpha = Math.max(0.14, (1 - depth * 0.76) * (0.82 + smoothAudio * 0.18));
+    const hue = activeHue + pt.hueShift + (1 - depth) * 10 - depth * 12;
+    const light = 42 + (1 - depth) * 44;
+
+    ctx.fillStyle = `hsla(${hue}, 100%, ${light}%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, pt.size * pr.s * (0.88 + smoothAudio * 0.38), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (shockwave > 0.01) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const swR = (1 - shockwave) * Math.min(W, H) * 0.62 + 24;
+    ctx.strokeStyle = `hsla(${activeHue + 8}, 100%, 70%, ${shockwave})`;
+    ctx.lineWidth = 4.5 * shockwave;
+    ctx.beginPath();
+    ctx.arc(cx, cy, swR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    shockwave *= 0.91;
+  }
+
+  if (flashAlpha > 0.01) {
+    ctx.fillStyle = `hsla(${activeHue + 6}, 100%, 62%, ${flashAlpha * 0.28})`;
+    ctx.fillRect(0, 0, W, H);
+    flashAlpha *= 0.85;
+  }
+
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+
+// WebSocket bridge to Python
+let shuttingDown = false;
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => {
+    connEl.textContent = "CORE ONLINE // GEMINI LIVE";
+    addLog("HUD WebSocket link established.");
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "state") {
+      state = msg.value;
+      updateChromeColors();
+      if (state === "idle" || state === "thinking") targetAudio = 0;
+    } else if (msg.type === "subtitle") {
+      captionEl.textContent = msg.text;
+    } else if (msg.type === "log") {
+      addLog(msg.text);
+    } else if (msg.type === "audio") {
+      targetAudio = Math.max(0, Math.min(1, msg.level));
+    } else if (msg.type === "stats") {
+      document.getElementById("cpu").textContent = msg.cpu;
+      document.getElementById("ram").textContent = msg.ram;
+      document.getElementById("bat").textContent = msg.bat;
+    } else if (msg.type === "orb_blast") {
+      triggerOrbBlast();
+    } else if (msg.type === "orb_converge") {
+      updateConverge(Number(msg.progress || 0));
+    } else if (msg.type === "doom_activate") {
+      triggerDoomActivate(true);
+    } else if (msg.type === "jarvis_restore") {
+      triggerJarvisRestore(true);
+    } else if (msg.type === "persona") {
+      if (msg.mode === "doom") triggerDoomActivate(false);
+      else if (msg.mode === "shattered") triggerOrbBlast();
+      else triggerJarvisRestore(false);
+    } else if (msg.type === "shutdown") {
+      shuttingDown = true;
+      state = "idle";
+      targetAudio = 0;
+      statePill.textContent = "OFFLINE";
+      connEl.textContent = "SYSTEM OFFLINE";
+      dotEl.style.background = "#ff4d4d";
+      dotEl.style.boxShadow = "0 0 10px #ff4d4d";
+      captionEl.textContent = "Standing down, Sir.";
+      ws.close();
+      window.close();
+    }
+  };
+  ws.onclose = () => {
+    if (shuttingDown) return;
+    connEl.textContent = "RECONNECTING...";
+    setTimeout(connect, 1500);
+  };
+}
+connect();
+</script>
+</body>
+</html>

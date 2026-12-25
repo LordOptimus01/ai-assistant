@@ -664,7 +664,7 @@ def _open_hud_window(url: str) -> None:
     for exe in candidates:
         if exe and Path(exe).is_file():
             try:
-                subprocess.Popen([exe, f"--app={url}", "--window-size=1020,740"])
+                subprocess.Popen([exe, f"--app={url}", "--window-size=980,620"])
                 return
             except OSError:
                 pass
@@ -696,7 +696,7 @@ def set_persona_mode(mode: str = "jarvis") -> str:
 
 
 def start_gestures(profile: str = "", show_preview: bool = True) -> str:
-    """Start the WebGL/WASM Gesture, Accessibility & Doom Orb HUD."""
+    """Start the WebGL/WASM Gesture, Accessibility & Doom Controller."""
     p = profile.strip().lower()
     if p in PROFILE_PRESETS:
         preset = PROFILE_PRESETS[p]
@@ -710,7 +710,7 @@ def start_gestures(profile: str = "", show_preview: bool = True) -> str:
     if _bridge.active_clients == 0:
         _open_hud_window(url)
     return (
-        f"Gesture & Doom HUD live at {url} (profile='{_bridge.get_settings()['profile']}'). "
+        f"Gesture & Doom Controller live at {url} (profile='{_bridge.get_settings()['profile']}'). "
         "Snap your fingers to shatter the orb, then close an open palm into a fist to unleash Doom!"
     )
 
@@ -722,7 +722,7 @@ def stop_gestures() -> str:
 
 
 def open_gesture_settings() -> str:
-    """Open the Gesture & Accessibility HUD and settings panel."""
+    """Open the Gesture & Accessibility controller and settings panel."""
     url = _bridge.url("?panel=settings")
     if _bridge.active_clients == 0:
         _open_hud_window(url)
@@ -780,7 +780,7 @@ GESTURES = {
 
 
 # =====================================================================
-# UNIFIED DARK-GOLD / DOOM-EMERALD GESTURE & ORB HUD
+# STREAMLINED DARK-GOLD / DOOM-EMERALD GESTURE CONTROLLER UI
 # =====================================================================
 
 _HUD_HTML = r"""<!DOCTYPE html>
@@ -788,7 +788,7 @@ _HUD_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>J.A.R.V.I.S // Gesture, Accessibility & DOOM Core</title>
+<title>J.A.R.V.I.S // Gesture & Accessibility Studio</title>
 <style>
   :root {
     --bg: #08090d;
@@ -831,28 +831,10 @@ _HUD_HTML = r"""<!DOCTYPE html>
   .pill.accent { color: var(--accent); border-color: var(--accent-dim); font-weight: 600; }
   main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; padding: 14px; flex: 1; min-height: 0; }
   @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .stage-wrap { position: relative; width: 100%; aspect-ratio: 16 / 10; background: #040508; border-radius: 10px; overflow: hidden; border: 1px solid var(--accent-dim); }
+  .card { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 11px; }
+  .stage-wrap { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #040508; border-radius: 10px; overflow: hidden; border: 1px solid var(--accent-dim); }
   video { display: none; }
   #canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
-  .orb-stage {
-    position: relative; width: 100%; height: 165px;
-    background: radial-gradient(circle at center, #0e1017 0%, #040508 75%);
-    border-radius: 10px; border: 1px solid var(--accent-dim); overflow: hidden;
-  }
-  #orb-canvas { width: 100%; height: 100%; display: block; }
-  .orb-label {
-    position: absolute; top: 8px; left: 10px;
-    font-size: 11px; letter-spacing: 0.12em; font-weight: 700;
-    color: var(--accent); text-transform: uppercase;
-    background: rgba(6, 8, 12, 0.72); padding: 4px 9px; border-radius: 999px;
-    border: 1px solid var(--accent-dim);
-  }
-  .orb-sub {
-    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-    font-size: 11.5px; color: var(--muted); white-space: nowrap;
-    background: rgba(6, 8, 12, 0.75); padding: 3px 10px; border-radius: 999px;
-  }
   .hud-badge {
     position: absolute; top: 10px; left: 10px; background: rgba(8, 9, 13, 0.78);
     border: 1px solid var(--accent-dim); padding: 6px 11px; border-radius: 999px;
@@ -865,6 +847,12 @@ _HUD_HTML = r"""<!DOCTYPE html>
     opacity: 0; transition: opacity 0.2s; pointer-events: none; white-space: nowrap;
   }
   .toast.show { opacity: 1; }
+  .mode-hint {
+    font-size: 11.5px; color: var(--muted); line-height: 1.45;
+    background: var(--panel-2); border: 1px solid var(--accent-dim);
+    padding: 8px 11px; border-radius: 9px;
+  }
+  .mode-hint b { color: var(--accent); }
   .controls { display: flex; gap: 8px; flex-wrap: wrap; }
   button { cursor: pointer; border: none; border-radius: 9px; padding: 8px 13px; font-size: 12px; font-weight: 600; transition: transform 0.12s, background 0.2s; }
   button:active { transform: scale(0.97); }
@@ -891,7 +879,7 @@ _HUD_HTML = r"""<!DOCTYPE html>
 <header>
   <div class="brand">
     <div id="orb-dot" class="orb-dot"></div>
-    <span id="brand-title">J.A.R.V.I.S // GESTURE & DOOM CORE</span>
+    <span id="brand-title">J.A.R.V.I.S // GESTURE & DOOM ENGINE</span>
   </div>
   <div class="pills">
     <span id="persona-pill" class="pill accent">MODE: J.A.R.V.I.S</span>
@@ -909,10 +897,8 @@ _HUD_HTML = r"""<!DOCTYPE html>
       <div id="toast" class="toast">Ready</div>
     </div>
 
-    <div class="orb-stage">
-      <canvas id="orb-canvas" width="540" height="165"></canvas>
-      <div id="orb-label" class="orb-label">CORE: J.A.R.V.I.S (GOLD)</div>
-      <div id="orb-sub" class="orb-sub">Snap fingers to shatter orb • Then close open palm into fist for DOOM</div>
+    <div id="mode-hint" class="mode-hint">
+      <b>Doom Protocol:</b> Snap fingers to shatter the main HUD orb, then close an open palm into a fist to forge DOOM.
     </div>
 
     <div class="controls">
@@ -997,15 +983,12 @@ class OneEuroFilter {
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
-const orbCanvas = document.getElementById("orb-canvas");
-const octx = orbCanvas.getContext("2d");
 const badge = document.getElementById("hud-badge");
 const toastEl = document.getElementById("toast");
 const orbDot = document.getElementById("orb-dot");
 const brandTitle = document.getElementById("brand-title");
 const personaPill = document.getElementById("persona-pill");
-const orbLabel = document.getElementById("orb-label");
-const orbSub = document.getElementById("orb-sub");
+const modeHint = document.getElementById("mode-hint");
 const wsPill = document.getElementById("ws-pill");
 const fpsPill = document.getElementById("fps-pill");
 const toggleBtn = document.getElementById("toggle-btn");
@@ -1030,7 +1013,6 @@ function playShatterSFX() {
   try {
     const ac = ensureAudio();
     const t = ac.currentTime;
-    // Sub-bass shockwave
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = "sawtooth";
@@ -1041,7 +1023,6 @@ function playShatterSFX() {
     osc.connect(gain).connect(ac.destination);
     osc.start(t); osc.stop(t + 0.62);
 
-    // Metallic glass crack burst
     const bufSize = Math.floor(ac.sampleRate * 0.28);
     const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
     const data = buf.getChannelData(0);
@@ -1060,7 +1041,6 @@ function playDoomIgniteSFX() {
   try {
     const ac = ensureAudio();
     const t = ac.currentTime;
-    // Deep Latverian brass/sub-bass slam
     for (const freq of [55, 82.4, 110]) {
       const osc = ac.createOscillator();
       const gain = ac.createGain();
@@ -1079,45 +1059,27 @@ function playDoomIgniteSFX() {
 }
 
 // =====================================================================
-// DOOM ORB PARTICLE & BATTLEWORLD CONVERGENCE ENGINE
+// DOOM PERSONA STATE & EVENT DISPATCHER (Drives Main HUD Orb)
 // =====================================================================
 let orbState = "jarvis"; // "jarvis" | "shattered" | "doom"
-let convergeProgress = 0; // 0 = wide open shattered, 1 = converged fist
-let shockwave = 0;
-let flashAlpha = 0;
-const SHARDS = Array.from({ length: 28 }, (_, i) => {
-  const angle = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-  const dist = 68 + Math.random() * 140;
-  return {
-    baseAngle: angle,
-    orbitSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.65),
-    scatterDist: dist,
-    x: 0, y: 0,
-    size: 4 + Math.random() * 7,
-    rot: Math.random() * Math.PI * 2,
-    rotSpeed: (Math.random() - 0.5) * 3.0,
-    sides: Math.random() > 0.45 ? 5 : 4,
-  };
-});
+let convergeProgress = 0;
+let palmArmed = false;
 
 function applyPersonaUI(mode) {
   orbState = mode;
   document.body.classList.toggle("doom-theme", mode === "doom");
   if (mode === "doom") {
-    brandTitle.textContent = "DOCTOR DOOM // LATVERIAN CORE";
+    brandTitle.textContent = "DOCTOR DOOM // LATVERIAN ENGINE";
     personaPill.textContent = "MODE: DOOM";
-    orbLabel.textContent = "CORE: DOOM (EMERALD LOCKED)";
-    orbSub.textContent = "DOOM MODE ACTIVE — Voice deepened. Say 'switch back to Jarvis' or click Restore.";
+    modeHint.innerHTML = "<b>DOOM LOCKED:</b> Main HUD orb &amp; live voice are in Doctor Doom mode. Say <b>'switch back to Jarvis'</b> or click Restore.";
   } else if (mode === "shattered") {
     brandTitle.textContent = "J.A.R.V.I.S // CORE SHATTERED";
     personaPill.textContent = "MODE: SHATTERED";
-    orbLabel.textContent = "SHARDS SUSPENDED";
-    orbSub.textContent = "Show OPEN PALM facing camera, then crush into FIST to forge DOOM!";
+    modeHint.innerHTML = "<b>SHARDS SUSPENDED:</b> Show an <b>OPEN PALM</b> facing camera, then crush into a <b>FIST</b> to forge DOOM.";
   } else {
-    brandTitle.textContent = "J.A.R.V.I.S // GESTURE & DOOM CORE";
+    brandTitle.textContent = "J.A.R.V.I.S // GESTURE & DOOM ENGINE";
     personaPill.textContent = "MODE: J.A.R.V.I.S";
-    orbLabel.textContent = "CORE: J.A.R.V.I.S (GOLD)";
-    orbSub.textContent = "Snap fingers to shatter orb • Then close open palm into fist for DOOM";
+    modeHint.innerHTML = "<b>Doom Protocol:</b> Snap fingers to shatter the main HUD orb, then close an open palm into a fist to forge DOOM.";
   }
 }
 
@@ -1126,8 +1088,6 @@ function triggerOrbBlast(fromRemote = false) {
   applyPersonaUI("shattered");
   convergeProgress = 0;
   palmArmed = false;
-  shockwave = 1.0;
-  flashAlpha = 0.85;
   playShatterSFX();
   showToast("SNAP! ORB SHATTERED!");
   if (!fromRemote) sendWS({ type: "orb_event", event: "orb_blast" });
@@ -1137,8 +1097,6 @@ function triggerDoomMode(fromRemote = false) {
   applyPersonaUI("doom");
   convergeProgress = 1.0;
   palmArmed = false;
-  shockwave = 1.0;
-  flashAlpha = 0.95;
   playDoomIgniteSFX();
   showToast("DOOM MODE ACTIVATED!");
   if (!fromRemote) sendWS({ type: "orb_event", event: "doom_activate" });
@@ -1148,218 +1106,9 @@ function triggerJarvisRestore(fromRemote = false) {
   applyPersonaUI("jarvis");
   convergeProgress = 0;
   palmArmed = false;
-  shockwave = 0.6;
   showToast("Restored J.A.R.V.I.S");
   if (!fromRemote) sendWS({ type: "orb_event", event: "jarvis_restore" });
 }
-
-function lerp(a, b, t) { return a + (b - a) * t; }
-
-const ORB_SPARKS = Array.from({ length: 24 }, (_, i) => ({
-  angle: (i / 24) * Math.PI * 2,
-  speed: (i % 2 === 0 ? 1 : -1) * (0.45 + (i % 5) * 0.18),
-  radius: 46 + (i % 7) * 8,
-  tilt: 0.35 + (i % 4) * 0.14,
-  size: 1.2 + (i % 3) * 0.7,
-  phase: i * 1.3,
-}));
-
-function renderOrbStage(nowMs) {
-  const t = nowMs * 0.001;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const rect = orbCanvas.getBoundingClientRect();
-  const W = Math.max(1, Math.round(rect.width));
-  const H = Math.max(1, Math.round(rect.height));
-  const targetW = Math.round(W * dpr);
-  const targetH = Math.round(H * dpr);
-  if (orbCanvas.width !== targetW || orbCanvas.height !== targetH) {
-    orbCanvas.width = targetW;
-    orbCanvas.height = targetH;
-  }
-
-  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  octx.globalCompositeOperation = "source-over";
-  octx.clearRect(0, 0, W, H);
-
-  const cx = W / 2;
-  const cy = H / 2;
-  const isDoom = orbState === "doom";
-  const greenMix = isDoom ? 1.0 : (orbState === "shattered" ? convergeProgress : 0.0);
-
-  const r1 = Math.round(lerp(251, 34, greenMix));
-  const g1 = Math.round(lerp(191, 224, greenMix));
-  const b1 = Math.round(lerp(36, 118, greenMix));
-  const rDeep = Math.round(lerp(146, 6, greenMix));
-  const gDeep = Math.round(lerp(64, 95, greenMix));
-  const bDeep = Math.round(lerp(14, 70, greenMix));
-  const coreColor = `rgb(${r1}, ${g1}, ${b1})`;
-
-  // Deep atmospheric aura
-  const auraR = Math.min(W, H) * 0.95;
-  const bgGrad = octx.createRadialGradient(cx, cy, 4, cx, cy, auraR);
-  bgGrad.addColorStop(0, `rgba(${r1}, ${g1}, ${b1}, ${orbState === "shattered" ? 0.12 + convergeProgress * 0.30 : 0.28})`);
-  bgGrad.addColorStop(0.5, `rgba(${rDeep}, ${gDeep}, ${bDeep}, 0.10)`);
-  bgGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-  octx.fillStyle = bgGrad;
-  octx.fillRect(0, 0, W, H);
-
-  if (orbState === "shattered") {
-    const pullEase = convergeProgress * convergeProgress;
-    const radiusScale = 1.0 - pullEase * 0.88;
-    octx.globalCompositeOperation = "lighter";
-
-    SHARDS.forEach((s, i) => {
-      const ang = s.baseAngle + t * s.orbitSpeed * (1 + convergeProgress * 2.5);
-      const r = s.scatterDist * radiusScale + Math.sin(t * 2.5 + i) * (4 * (1 - convergeProgress));
-      const sx = cx + Math.cos(ang) * r;
-      const sy = cy + Math.sin(ang) * (r * 0.44);
-
-      if (convergeProgress > 0.1) {
-        octx.strokeStyle = `rgba(${r1}, ${g1}, ${b1}, ${convergeProgress * 0.38})`;
-        octx.lineWidth = 1;
-        octx.beginPath();
-        octx.moveTo(cx, cy);
-        octx.lineTo(sx, sy);
-        octx.stroke();
-      }
-
-      octx.save();
-      octx.translate(sx, sy);
-      octx.rotate(s.rot + t * s.rotSpeed);
-      octx.beginPath();
-      for (let k = 0; k < s.sides; k++) {
-        const a = (k / s.sides) * Math.PI * 2;
-        const px = Math.cos(a) * s.size;
-        const py = Math.sin(a) * s.size;
-        k === 0 ? octx.moveTo(px, py) : octx.lineTo(px, py);
-      }
-      octx.closePath();
-      octx.fillStyle = coreColor;
-      octx.shadowColor = coreColor;
-      octx.shadowBlur = 10;
-      octx.fill();
-      octx.restore();
-    });
-
-    if (convergeProgress > 0.06) {
-      const singR = 8 + convergeProgress * 34;
-      const cg = octx.createRadialGradient(cx, cy, 1, cx, cy, singR);
-      cg.addColorStop(0, "#ffffff");
-      cg.addColorStop(0.4, coreColor);
-      cg.addColorStop(1, "rgba(0, 0, 0, 0)");
-      octx.fillStyle = cg;
-      octx.beginPath();
-      octx.arc(cx, cy, singR, 0, Math.PI * 2);
-      octx.fill();
-    }
-    octx.globalCompositeOperation = "source-over";
-  } else {
-    const baseR = Math.min(H * 0.25, 40) * (1 + Math.sin(t * (isDoom ? 3.2 : 2.1)) * 0.035);
-
-    // 1. Sleek segmented HUD telemetry rings (perfect circles, zero stretching)
-    octx.save();
-    octx.translate(cx, cy);
-    for (let ring = 0; ring < 2; ring++) {
-      octx.save();
-      octx.rotate(t * (ring === 0 ? 0.35 : -0.52));
-      const rRing = baseR + 13 + ring * 10;
-      octx.strokeStyle = `rgba(${r1}, ${g1}, ${b1}, ${ring === 0 ? 0.38 : 0.20})`;
-      octx.lineWidth = ring === 0 ? 1.4 : 1.0;
-      octx.setLineDash(ring === 0 ? [24, 14, 6, 14] : [10, 18]);
-      octx.beginPath();
-      octx.arc(0, 0, rRing, 0, Math.PI * 2);
-      octx.stroke();
-      octx.restore();
-    }
-    octx.restore();
-
-    // 2. Smooth volumetric plasma waves (replaces jagged zig-zags)
-    octx.save();
-    octx.globalCompositeOperation = "lighter";
-    const layers = isDoom ? 3 : 2;
-    for (let l = 0; l < layers; l++) {
-      octx.beginPath();
-      const segs = 72;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const w1 = Math.sin(a * 3 + t * (2.2 + l * 0.7) + l * 2.1);
-        const w2 = Math.cos(a * 5 - t * (1.7 + l * 0.5) + l);
-        const radius = baseR + 3 + l * 3.5 + (w1 * 3.2 + w2 * 2.0);
-        const px = cx + Math.cos(a) * radius;
-        const py = cy + Math.sin(a) * radius;
-        i === 0 ? octx.moveTo(px, py) : octx.lineTo(px, py);
-      }
-      octx.closePath();
-      octx.strokeStyle = `rgba(${r1}, ${g1}, ${b1}, ${0.32 - l * 0.08})`;
-      octx.lineWidth = isDoom ? 2.0 : 1.4;
-      octx.shadowColor = coreColor;
-      octx.shadowBlur = 14;
-      octx.stroke();
-    }
-    octx.restore();
-
-    // 3. Dark obsidian-core sphere with glowing Fresnel energy rim
-    const sphereGrad = octx.createRadialGradient(cx, cy, baseR * 0.12, cx, cy, baseR);
-    if (isDoom) {
-      sphereGrad.addColorStop(0, "rgba(220, 252, 231, 0.95)");
-      sphereGrad.addColorStop(0.28, "rgba(16, 185, 129, 0.92)");
-      sphereGrad.addColorStop(0.68, "rgba(4, 47, 36, 0.96)");
-      sphereGrad.addColorStop(0.92, "rgba(52, 211, 153, 0.85)");
-      sphereGrad.addColorStop(1, "rgba(16, 185, 129, 0)");
-    } else {
-      sphereGrad.addColorStop(0, "rgba(255, 251, 235, 0.98)");
-      sphereGrad.addColorStop(0.32, "rgba(251, 191, 36, 0.94)");
-      sphereGrad.addColorStop(0.72, "rgba(120, 53, 15, 0.92)");
-      sphereGrad.addColorStop(0.94, "rgba(253, 224, 71, 0.80)");
-      sphereGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
-    }
-    octx.fillStyle = sphereGrad;
-    octx.shadowColor = coreColor;
-    octx.shadowBlur = isDoom ? 26 : 20;
-    octx.beginPath();
-    octx.arc(cx, cy, baseR, 0, Math.PI * 2);
-    octx.fill();
-    octx.shadowBlur = 0;
-
-    // 4. Orbiting mystic sparks / embers
-    octx.save();
-    octx.globalCompositeOperation = "lighter";
-    ORB_SPARKS.forEach((sp) => {
-      const a = sp.angle + t * sp.speed * (isDoom ? 1.35 : 0.9);
-      const sx = cx + Math.cos(a) * sp.radius;
-      const sy = cy + Math.sin(a) * (sp.radius * sp.tilt);
-      const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3 + sp.phase));
-      octx.fillStyle = `rgba(${r1}, ${g1}, ${b1}, ${alpha})`;
-      octx.beginPath();
-      octx.arc(sx, sy, sp.size, 0, Math.PI * 2);
-      octx.fill();
-    });
-    octx.restore();
-  }
-
-  // Expanding shockwave ring
-  if (shockwave > 0.01) {
-    octx.save();
-    octx.globalCompositeOperation = "lighter";
-    const swR = (1 - shockwave) * Math.min(W, H) * 0.9 + 16;
-    octx.strokeStyle = `rgba(${r1}, ${g1}, ${b1}, ${shockwave})`;
-    octx.lineWidth = 3.5 * shockwave;
-    octx.beginPath();
-    octx.arc(cx, cy, swR, 0, Math.PI * 2);
-    octx.stroke();
-    octx.restore();
-    shockwave *= 0.91;
-  }
-
-  if (flashAlpha > 0.01) {
-    octx.fillStyle = `rgba(${r1}, ${g1}, ${b1}, ${flashAlpha * 0.30})`;
-    octx.fillRect(0, 0, W, H);
-    flashAlpha *= 0.85;
-  }
-
-  requestAnimationFrame(renderOrbStage);
-}
-requestAnimationFrame(renderOrbStage);
 
 // =====================================================================
 // GESTURE, AIR MOUSE & DOOM SNAP/FIST RECOGNITION LOOP
@@ -1383,11 +1132,9 @@ let candidateGesture = "", candidateSince = 0, cooldownUntil = 0;
 let wristHistory = [];
 let toastTimer = null, frameCount = 0, lastFpsAt = performance.now(), lastVideoTime = -1;
 
-// Snap & Battleworld Fist Convergence state
 let snapArmedUntil = 0;
 let snapArmedMidWrist = 0;
 let snapCooldownUntil = 0;
-let palmArmed = false;
 let lastSentConverge = -1;
 
 function showToast(text) {
@@ -1611,12 +1358,10 @@ function processFrame() {
     let doomSequenceActive = false;
     if (doomEnabled && cfg.profile !== "air_mouse") {
       if (orbState === "jarvis" && nowMs >= snapCooldownUntil) {
-        // Phase A: Thumb + Middle pressed together (cocked snap)
         if (midPinchRatio < 0.34) {
           snapArmedUntil = nowMs + 480;
           snapArmedMidWrist = midWristRatio;
         } else if (nowMs <= snapArmedUntil && midPinchRatio > 0.46) {
-          // Phase B: Rapid release with middle finger flicking inward/down toward palm
           if (midWristRatio < snapArmedMidWrist - 0.14 || midWristRatio < 1.28) {
             snapArmedUntil = 0;
             snapCooldownUntil = nowMs + 1500;
@@ -1624,7 +1369,6 @@ function processFrame() {
           }
         }
       } else if (orbState === "shattered") {
-        // Arm Battleworld pull when user holds an open palm facing camera
         if (!palmArmed && (avgTipWrist > 1.56 || (topG && topG.categoryName === "Open_Palm" && topG.score >= 0.55))) {
           palmArmed = true;
           showToast("Palm locked — now close into a FIST!");
@@ -1743,7 +1487,7 @@ function processFrame() {
       candidateGesture = ""; holdProgress = 0;
     }
 
-    // Draw skeleton (gold in Jarvis, emerald green in Doom or while converging)
+    // Draw hand skeleton (gold in Jarvis, emerald green in Doom or while converging)
     const skelColor = (orbState === "doom" || doomSequenceActive) ? "rgba(34, 197, 94, 0.9)" : "rgba(234, 179, 8, 0.85)";
     ctx.strokeStyle = skelColor;
     ctx.lineWidth = 2;
@@ -1819,9 +1563,9 @@ boot().catch((err) => {
 
 
 if __name__ == "__main__":
-    print("=== J.A.R.V.I.S Milestone 2: Gesture, Accessibility & DOOM Core ===")
+    print("=== J.A.R.V.I.S Milestone 2: Gesture, Accessibility & DOOM Engine ===")
     print(start_gestures(profile="media"))
-    print("\n1) Snap your fingers in front of the camera -> Orb shatters!")
+    print("\n1) Snap your fingers in front of the camera -> Main HUD orb shatters!")
     print("2) Hold up an OPEN PALM facing you, then crush it into a FIST -> DOOM MODE!")
     input("Press ENTER here when done to stop the bridge & release camera...")
     stop_gestures()

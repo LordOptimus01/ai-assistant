@@ -1,0 +1,25 @@
+{
+  "profile": "media",
+  "mirror_camera": true,
+  "doom_gestures_enabled": true,
+  "hold_seconds": 0.5,
+  "cooldown_seconds": 1.0,
+  "pinch_threshold": 0.055,
+  "pinch_mode": "scroll",
+  "swipes_enabled": true,
+  "air_mouse_smoothing": 0.22,
+  "air_mouse_margin": 0.14,
+  "mappings": {
+    "Open_Palm": "play_pause",
+    "Closed_Fist": "mute",
+    "Thumb_Up": "volume_up",
+    "Thumb_Down": "volume_down",
+    "Victory": "next_tab",
+    "Pointing_Up": "prev_tab",
+    "ILoveYou": "toggle_air_mouse",
+    "Swipe_Left": "prev_track",
+    "Swipe_Right": "next_track"
+  },
+  "camera_index": 0,
+  "show_preview": true
+}
