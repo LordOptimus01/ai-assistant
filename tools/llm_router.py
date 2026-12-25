@@ -10,7 +10,7 @@ from tools.logger import get_logger
 
 log = get_logger("llm_router")
 
-Profile = Literal["code", "fast"]
+Profile = Literal["code", "fast", "design"]
 
 
 @dataclass(frozen=True)
@@ -35,13 +35,11 @@ def _clean_output(text: str) -> str:
 
 
 def _extra_body_for(route: Route, max_tokens: int) -> dict | None:
-    """Disable hidden reasoning tokens on short budgets so content never comes back empty."""
-    if max_tokens > 2048:
-        return None
-    if route.provider == "ollama":
-        return {"reasoning_effort": "none"}
+    """Disable hidden reasoning tokens where they cause timeouts or empty replies."""
     if route.provider == "nvidia" and "nemotron" in route.model.lower():
         return {"chat_template_kwargs": {"enable_thinking": False}}
+    if route.provider == "ollama" and max_tokens <= 2048:
+        return {"reasoning_effort": "none"}
     return None
 
 
@@ -72,28 +70,33 @@ def _build_routes(profile: Profile = "code") -> list[Route]:
     }
 
     if profile == "fast":
-        # Speed first: Groq -> NVIDIA -> OpenRouter -> Local Ollama
         if config.GROQ_API_KEY:
             routes.append(Route("groq", "openai/gpt-oss-20b", groq_url, config.GROQ_API_KEY, timeout=45.0))
             routes.append(Route("groq", "openai/gpt-oss-120b", groq_url, config.GROQ_API_KEY, timeout=60.0))
         if config.NVIDIA_API_KEY:
-            routes.append(Route("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", nvidia_url, config.NVIDIA_API_KEY, timeout=75.0))
+            routes.append(Route("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", nvidia_url, config.NVIDIA_API_KEY, timeout=60.0))
         if config.OPENROUTER_API_KEY:
             routes.append(Route("openrouter", "openrouter/free", or_url, config.OPENROUTER_API_KEY, timeout=75.0, extra_headers=or_headers))
-    else:
-        # Heavy codegen (Scrollytelling, Blender bpy, Unity C#, Unreal Python)
-        if config.NVIDIA_API_KEY:
-            routes.append(Route("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", nvidia_url, config.NVIDIA_API_KEY, timeout=100.0))
-            routes.append(Route("nvidia", "nvidia/nemotron-3-super-120b-a12b", nvidia_url, config.NVIDIA_API_KEY, timeout=100.0))
-            routes.append(Route("nvidia", "moonshotai/kimi-k3.1-pro", nvidia_url, config.NVIDIA_API_KEY, timeout=120.0))
+    elif profile == "design":
+        # UI/Scrollytelling: strongest frontend models first, Groq as fast backup
+        if config.OPENROUTER_API_KEY:
+            routes.append(Route("openrouter", "z-ai/glm-5.3:free", or_url, config.OPENROUTER_API_KEY, timeout=110.0, extra_headers=or_headers))
+            routes.append(Route("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free", or_url, config.OPENROUTER_API_KEY, timeout=110.0, extra_headers=or_headers))
+            routes.append(Route("openrouter", "openrouter/free", or_url, config.OPENROUTER_API_KEY, timeout=90.0, extra_headers=or_headers))
         if config.GROQ_API_KEY:
             routes.append(Route("groq", "openai/gpt-oss-120b", groq_url, config.GROQ_API_KEY, timeout=90.0))
+        if config.NVIDIA_API_KEY:
+            routes.append(Route("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", nvidia_url, config.NVIDIA_API_KEY, timeout=75.0))
+    else:
+        # Heavy codegen (Blender bpy, Unity C#, Unreal Python)
+        if config.GROQ_API_KEY:
+            routes.append(Route("groq", "openai/gpt-oss-120b", groq_url, config.GROQ_API_KEY, timeout=90.0))
+        if config.NVIDIA_API_KEY:
+            routes.append(Route("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", nvidia_url, config.NVIDIA_API_KEY, timeout=75.0))
         if config.OPENROUTER_API_KEY:
             routes.append(Route("openrouter", "openrouter/free", or_url, config.OPENROUTER_API_KEY, timeout=100.0, extra_headers=or_headers))
-            routes.append(Route("openrouter", "z-ai/glm-5.3:free", or_url, config.OPENROUTER_API_KEY, timeout=120.0, extra_headers=or_headers))
-            routes.append(Route("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free", or_url, config.OPENROUTER_API_KEY, timeout=120.0, extra_headers=or_headers))
+            routes.append(Route("openrouter", "z-ai/glm-5.3:free", or_url, config.OPENROUTER_API_KEY, timeout=110.0, extra_headers=or_headers))
 
-    # Offline RTX 5060 fallback via local Ollama (always last, zero cloud quota)
     if config.OLLAMA_BASE_URL and config.OLLAMA_MODEL:
         routes.append(
             Route("ollama", config.OLLAMA_MODEL, config.OLLAMA_BASE_URL, "ollama", timeout=180.0)
