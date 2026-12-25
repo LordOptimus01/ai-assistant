@@ -2,7 +2,7 @@ import json
 import os
 import sys
 from pathlib import Path
-
+from tools.gestures import GESTURES, register_orb_listener, stop_gestures
 from tools import hud, scheduler, tray
 from tools.brain import MODEL as GEMINI_MODEL, ask_gemini
 from tools.builder import BUILDER
@@ -50,13 +50,10 @@ _register_tools(TOOLS, LECTURE_TOOLS, "lecture_tools")
 _register_tools(TOOLS, BUILDER, "builder")
 _register_tools(TOOLS, SCHEDULER, "scheduler")
 _register_tools(TOOLS, OS_TOOLS, "os_tools")
+_register_tools(TOOLS, GESTURES, "gestures")
 
 TOOLS = apply_safety_gates(TOOLS)
-def _register_tools(registry: dict, new_tools: dict, source: str) -> None:
-    for name, fn in new_tools.items():
-        if name in registry:
-            log.warning("Duplicate tool '%s' overwritten by %s — merge or delete one!", name, source)
-        registry[name] = fn
+
 
 SYSTEM_PROMPT = (
     "You are a friendly desktop assistant. Light humour is fine, but never insult the user. "
@@ -119,10 +116,13 @@ if __name__ == "__main__":
         hud.show()
         sys.exit(0)
     hud.start()
+    register_orb_listener(hud.handle_orb_event)
+    scheduler.start()
     scheduler.start()
 
 
     def _quit_from_tray() -> None:
+        stop_gestures()
         hud.close()
         tray.stop()
         os._exit(0)
@@ -160,6 +160,11 @@ if __name__ == "__main__":
             if action == "quit":
                 break
 
+
     finally:
+
+        stop_gestures()
+
         tray.stop()
+
         hud.close()

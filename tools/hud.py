@@ -20,7 +20,7 @@ WINDOW_TITLE = "J.A.R.V.I.S"
 _loop: asyncio.AbstractEventLoop | None = None
 _clients: set[web.WebSocketResponse] = set()
 _started = False
-
+_persona_mode = "jarvis"
 
 async def _index(_request):
     return web.FileResponse(HUD_HTML)
@@ -31,6 +31,7 @@ async def _ws_handler(request):
     await ws.prepare(request)
     _clients.add(ws)
     try:
+        await ws.send_json({"type": "persona", "mode": _persona_mode})
         async for _ in ws:
             pass
     finally:
@@ -136,6 +137,43 @@ def log(text: str) -> None:
 
 def set_audio_level(level: float) -> None:
     _send({"type": "audio", "level": level})
+
+def _sync_tray_persona(mode: str) -> None:
+    try:
+        from tools import tray
+        if hasattr(tray, "set_persona"):
+            tray.set_persona(mode)
+    except Exception:
+        pass
+
+
+def handle_orb_event(event_name: str, payload: dict | None = None) -> None:
+    """Thread-safe bridge from tools/gestures.py into ui/hud.html and tray.py."""
+    global _persona_mode
+    data = payload or {}
+
+    if event_name == "orb_blast":
+        _persona_mode = "shattered"
+        _send({"type": "orb_blast"})
+        log("SNAP DETECTED — CORE SHATTERED")
+        set_subtitle("ORB SHATTERED // Show open palm & crush into fist to forge DOOM")
+    elif event_name == "orb_converge":
+        progress = max(0.0, min(1.0, float(data.get("progress", 0.0))))
+        _send({"type": "orb_converge", "progress": progress})
+    elif event_name == "doom_activate":
+        _persona_mode = "doom"
+        _send({"type": "doom_activate"})
+        _send({"type": "persona", "mode": "doom"})
+        log("DOOM PROTOCOL ENGAGED (EMERALD CORE)")
+        set_subtitle("DOCTOR DOOM // LATVERIAN CORE ONLINE")
+        _sync_tray_persona("doom")
+    elif event_name == "jarvis_restore":
+        _persona_mode = "jarvis"
+        _send({"type": "jarvis_restore"})
+        _send({"type": "persona", "mode": "jarvis"})
+        log("J.A.R.V.I.S gold core restored")
+        set_subtitle("J.A.R.V.I.S // ONLINE")
+        _sync_tray_persona("jarvis")
 
 
 def _close_hud_window() -> None:
