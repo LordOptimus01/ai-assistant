@@ -7,8 +7,8 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+    "three": "[https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js](https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js)",
+    "three/addons/": "[https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/](https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/)"
   }
 }
 </script>
@@ -108,10 +108,13 @@
   .badge.ai.show { display: inline-block; }
 
   .dock-left {
-    position: absolute; top: 74px; left: 24px; width: 256px; z-index: 20;
-    padding: 12px; display: flex; flex-direction: column; gap: 12px;
-    max-height: calc(100vh - 150px); overflow-y: auto;
+    position: absolute; top: 72px; left: 22px; width: 258px; z-index: 20;
+    padding: 12px; display: flex; flex-direction: column; gap: 11px;
+    max-height: calc(100vh - 146px); overflow-y: auto;
   }
+  .dock-left::-webkit-scrollbar { width: 5px; }
+  .dock-left::-webkit-scrollbar-thumb { background: var(--accent-border); border-radius: 99px; }
+
   .section-label {
     font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
     color: var(--muted); text-transform: uppercase; margin-bottom: 6px;
@@ -121,7 +124,7 @@
   button {
     cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
     background: rgba(255, 255, 255, 0.04); color: var(--text);
-    padding: 7px 10px; font-size: 12px; font-weight: 600; text-align: left;
+    padding: 6px 9px; font-size: 11.5px; font-weight: 600; text-align: left;
     transition: all 0.16s ease;
   }
   button:hover { border-color: var(--accent-border); color: var(--accent); }
@@ -131,8 +134,8 @@
   }
   button.center { text-align: center; }
 
-  .slider-row { display: flex; flex-direction: column; gap: 5px; }
-  .slider-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .slider-row { display: flex; flex-direction: column; gap: 4px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); letter-spacing: 0.04em; }
   .slider-head b { color: var(--accent); }
   input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 
@@ -142,8 +145,12 @@
   }
   #depth-panel.show { display: flex; }
 
+  .slice-note {
+    font-size: 10px; line-height: 1.35; color: var(--muted); opacity: 0.85;
+  }
+
   .dock-right {
-    position: absolute; top: 74px; right: 24px; width: 248px; z-index: 20;
+    position: absolute; top: 72px; right: 22px; width: 244px; z-index: 20;
     padding: 12px; display: flex; flex-direction: column; gap: 11px;
   }
   .part-card {
@@ -232,10 +239,11 @@
     <div>
       <div class="section-label">Models &amp; Image Scans</div>
       <div id="model-list" class="model-list"></div>
-      <div style="margin-top:6px;">
-        <button id="upload-btn" class="center" style="width:100%;">+ Load 3D or .JPG / .PNG</button>
-        <input id="file-input" type="file" accept=".glb,.gltf,.obj,.stl,.png,.jpg,.jpeg,.webp" hidden />
+      <div class="btn-grid" style="margin-top:6px;">
+        <button id="upload-btn" class="center">+ Load File</button>
+        <button id="export-glb-btn" class="center" title="Save active 3D model or sculpted 2.5D relief as .glb into models/">Save .GLB</button>
       </div>
+      <input id="file-input" type="file" accept=".glb,.gltf,.obj,.stl,.png,.jpg,.jpeg,.webp" hidden />
     </div>
 
     <div>
@@ -259,14 +267,32 @@
     </div>
 
     <div id="depth-panel">
+      <div class="section-label" style="margin-bottom:0;">2.5D Relief &amp; Subject Slice</div>
       <div class="slider-row">
-        <div class="slider-head"><span>2.5D RELIEF DEPTH</span><b id="depth-val">55%</b></div>
-        <input id="depth-slider" type="range" min="0" max="100" value="55" />
+        <div class="slider-head"><span>2.5D RELIEF DEPTH</span><b id="depth-val">62%</b></div>
+        <input id="depth-slider" type="range" min="0" max="100" value="62" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>SLICE MIN (CUT BG)</span><b id="slice-min-val">42%</b></div>
+        <input id="slice-min-slider" type="range" min="0" max="96" value="42" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>SLICE MAX (TRIM FLOOR)</span><b id="slice-max-val">88%</b></div>
+        <input id="slice-max-slider" type="range" min="5" max="100" value="88" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>EDGE FEATHER</span><b id="slice-feather-val">12%</b></div>
+        <input id="slice-feather-slider" type="range" min="2" max="35" value="12" />
       </div>
       <div class="btn-grid">
         <button id="ai-depth-btn" class="center active">AI Depth: ON</button>
-        <button id="invert-depth-btn" class="center">Invert Z</button>
+        <button id="focus-btn" class="center active" title="Center-weight depth so edge ground drops behind the subject">Focus: ON</button>
       </div>
+      <div class="btn-grid">
+        <button id="invert-depth-btn" class="center">Invert Z</button>
+        <button id="slice-reset-btn" class="center">Reset Slice</button>
+      </div>
+      <div class="slice-note">Lower <b>Slice Max</b> to drop close ground/pavement. Raise <b>Slice Min</b> to trim background.</div>
     </div>
   </aside>
 
@@ -314,6 +340,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 
 const HAND_CONNECTIONS = [
   [0,1],[1,2],[2,3],[3,4],
@@ -344,8 +371,17 @@ const scaleValEl = document.getElementById("scale-val");
 const depthPanel = document.getElementById("depth-panel");
 const depthSlider = document.getElementById("depth-slider");
 const depthValEl = document.getElementById("depth-val");
+const sliceMinSlider = document.getElementById("slice-min-slider");
+const sliceMinValEl = document.getElementById("slice-min-val");
+const sliceMaxSlider = document.getElementById("slice-max-slider");
+const sliceMaxValEl = document.getElementById("slice-max-val");
+const sliceFeatherSlider = document.getElementById("slice-feather-slider");
+const sliceFeatherValEl = document.getElementById("slice-feather-val");
 const aiDepthBtn = document.getElementById("ai-depth-btn");
+const focusBtn = document.getElementById("focus-btn");
 const invertDepthBtn = document.getElementById("invert-depth-btn");
+const sliceResetBtn = document.getElementById("slice-reset-btn");
+const exportGlbBtn = document.getElementById("export-glb-btn");
 const partNameEl = document.getElementById("part-name");
 const partMetaEl = document.getElementById("part-meta");
 const pointerTag = document.getElementById("pointer-tag");
@@ -367,7 +403,11 @@ const state = {
   explodeCurrent: 0,
   scaleTarget: 1.0,
   scaleCurrent: 1.0,
-  depthPct: 55,
+  depthPct: 62,
+  sliceMinPct: 42,
+  sliceMaxPct: 88,
+  sliceFeatherPct: 12,
+  subjectFocus: true,
   aiDepthEnabled: true,
   invertDepth: false,
   locked: false,
@@ -381,8 +421,9 @@ const state = {
   velY: 0.003,
 };
 
-let activeImageContext = null; // holds live refs for real-time depth updates
+let activeImageContext = null;
 let imageLoadToken = 0;
+let sliceRefreshTimer = null;
 
 let toastTimer = null;
 function showToast(msg) {
@@ -392,7 +433,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
 }
 
-// ---- Subtle Synthesized Sci-Fi SFX ----
+// ---- Subtle Sci-Fi SFX ----
 let audioCtx = null;
 function playBeep(freq = 680, dur = 0.07, type = "sine", gainVal = 0.045) {
   if (!state.sfxOn) return;
@@ -413,7 +454,7 @@ function playBeep(freq = 680, dur = 0.07, type = "sine", gainVal = 0.045) {
   } catch (_) {}
 }
 
-// ---- Three.js Scene Setup ----
+// ---- Three.js Scene ----
 const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -483,6 +524,7 @@ const raycaster = new THREE.Raycaster();
 const gltfLoader = new GLTFLoader();
 const objLoader = new OBJLoader();
 const stlLoader = new STLLoader();
+const gltfExporter = new GLTFExporter();
 
 // ---- Built-In Procedural Models ----
 function makeMat(hex, metal = 0.75, rough = 0.25, emissive = 0x000000, eInt = 0) {
@@ -614,7 +656,7 @@ function buildCsTree() {
 }
 
 // =====================================================================
-// 2.5D IMAGE-TO-HOLOGRAM ENGINE (Fast Relief + Depth Anything V2 AI)
+// 2.5D IMAGE-TO-HOLOGRAM ENGINE (Subject Focus + Dual Band Slice)
 // =====================================================================
 let _depthPipe = null;
 let _depthPipePromise = null;
@@ -628,7 +670,7 @@ async function getAiDepthPipeline() {
   _depthPipePromise = (async () => {
     aiDepthBadge.textContent = "AI DEPTH: LOADING...";
     aiDepthBadge.classList.add("show");
-    const mod = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2");
+    const mod = await import("[https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2](https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2)");
     _RawImageCtor = mod.RawImage;
     try {
       _depthPipe = await mod.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {
@@ -660,6 +702,11 @@ function loadHtmlImage(url) {
     img.onerror = reject;
     img.src = url;
   });
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
 }
 
 function boxBlurFloat(src, w, h, radius) {
@@ -700,7 +747,6 @@ function computeFastDepthField(imgData, w, h) {
   }
   const hasTransparency = transparentPixels / total > 0.06;
 
-  // Smooth alpha silhouette for transparent PNG logos/cutouts, or luminance + center-focus for photos
   let field = new Float32Array(total);
   if (hasTransparency) {
     const softAlpha = boxBlurFloat(boxBlurFloat(alpha, w, h, 4), w, h, 3);
@@ -720,7 +766,6 @@ function computeFastDepthField(imgData, w, h) {
     }
   }
 
-  // Normalize to 0..1
   let mn = 1, mx = 0;
   for (let i = 0; i < total; i++) {
     if (hasTransparency && alpha[i] < 0.12) continue;
@@ -734,7 +779,48 @@ function computeFastDepthField(imgData, w, h) {
   return { field, alpha, hasTransparency };
 }
 
-function buildForegroundSliceTexture(srcCanvas, depthField, dw, dh, threshold = 0.54) {
+function buildEffectiveField(imgCtx) {
+  const src = imgCtx.aiField || imgCtx.fastField;
+  const w = imgCtx.dw, h = imgCtx.dh;
+  const total = w * h;
+  const out = new Float32Array(total);
+  const useFocus = state.subjectFocus && !imgCtx.hasTransparency;
+
+  for (let y = 0; y < h; y++) {
+    const ny = (y / Math.max(1, h - 1)) * 2 - 1.04;
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = row + x;
+      if (imgCtx.hasTransparency && imgCtx.alpha[i] < 0.12) {
+        out[i] = 0;
+        continue;
+      }
+      let v = state.invertDepth ? (1 - src[i]) : src[i];
+      if (useFocus) {
+        const nx = (x / Math.max(1, w - 1)) * 2 - 1;
+        // Center-weighted multiplier pulls edge-hugging floors/driveways behind centered subjects
+        const focus = Math.exp(-(nx * nx * 1.1 + ny * ny * 1.15));
+        v = v * (0.76 + 0.34 * focus);
+      }
+      out[i] = v;
+    }
+  }
+
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0; i < total; i++) {
+    if (imgCtx.hasTransparency && imgCtx.alpha[i] < 0.12) continue;
+    if (out[i] < mn) mn = out[i];
+    if (out[i] > mx) mx = out[i];
+  }
+  const span = Math.max(0.001, mx - mn);
+  for (let i = 0; i < total; i++) {
+    out[i] = (imgCtx.hasTransparency && imgCtx.alpha[i] < 0.12) ? 0 : (out[i] - mn) / span;
+  }
+  imgCtx.activeField = out;
+  return out;
+}
+
+function buildBandSliceTexture(srcCanvas, depthField, dw, dh, minPct, maxPct, featherPct) {
   const c = document.createElement("canvas");
   c.width = dw;
   c.height = dh;
@@ -742,9 +828,16 @@ function buildForegroundSliceTexture(srcCanvas, depthField, dw, dh, threshold = 
   ctx.drawImage(srcCanvas, 0, 0, dw, dh);
   const imgData = ctx.getImageData(0, 0, dw, dh);
   const px = imgData.data;
+
+  const minV = Math.max(0, Math.min(0.98, minPct / 100));
+  const maxV = Math.max(minV + 0.02, Math.min(1.0, maxPct / 100));
+  const f = Math.max(0.02, Math.min(0.35, featherPct / 100));
+
   for (let i = 0; i < dw * dh; i++) {
     const d = depthField[i];
-    const mask = Math.max(0, Math.min(1, (d - (threshold - 0.08)) / 0.16));
+    const lowMask = minV <= 0.01 ? 1.0 : smoothstep(minV - f, minV + f * 0.5, d);
+    const highMask = maxV >= 0.99 ? 1.0 : 1.0 - smoothstep(maxV - f * 0.5, maxV + f, d);
+    const mask = lowMask * highMask;
     px[i * 4 + 3] = Math.round(px[i * 4 + 3] * mask);
   }
   ctx.putImageData(imgData, 0, 0);
@@ -768,9 +861,9 @@ function sampleFieldToGrid(field, fw, fh, segX, segY) {
   return grid;
 }
 
-function applyDepthDisplacement(ctx) {
-  if (!ctx) return;
-  const amp = (state.depthPct / 100) * 0.95 * (state.invertDepth ? -1 : 1);
+function applyDepthDisplacement(imgCtx) {
+  if (!imgCtx) return;
+  const amp = (state.depthPct / 100) * 1.05;
 
   const updateGeo = (mesh, grid, zBias = 0) => {
     const pos = mesh.geometry.attributes.position;
@@ -782,9 +875,55 @@ function applyDepthDisplacement(ctx) {
     mesh.geometry.computeVertexNormals();
   };
 
-  updateGeo(ctx.reliefMesh, ctx.gridDepth, 0);
-  updateGeo(ctx.fgMesh, ctx.gridDepth, 0.04);
-  updateGeo(ctx.wireMesh, ctx.gridWireDepth, -0.05);
+  updateGeo(imgCtx.reliefMesh, imgCtx.gridDepth, 0);
+  updateGeo(imgCtx.fgMesh, imgCtx.gridDepth, 0.04);
+  updateGeo(imgCtx.wireMesh, imgCtx.gridWireDepth, -0.05);
+}
+
+function refreshForegroundSlice(imgCtx) {
+  if (!imgCtx || !imgCtx.activeField) return;
+  const oldTex = imgCtx.fgMesh.userData.imageMap;
+  const newTex = buildBandSliceTexture(
+    imgCtx.texCanvas,
+    imgCtx.activeField,
+    imgCtx.dw,
+    imgCtx.dh,
+    state.sliceMinPct,
+    state.sliceMaxPct,
+    state.sliceFeatherPct
+  );
+  imgCtx.fgMesh.userData.imageMap = newTex;
+
+  const mat = imgCtx.fgMesh.material;
+  if (mat) {
+    if ("map" in mat) mat.map = newTex;
+    if ("emissiveMap" in mat && mat.emissiveMap) mat.emissiveMap = newTex;
+    mat.needsUpdate = true;
+  }
+  if (imgCtx.fgMesh.userData.origMaterial && imgCtx.fgMesh.userData.origMaterial !== mat) {
+    imgCtx.fgMesh.userData.origMaterial.map = newTex;
+    imgCtx.fgMesh.userData.origMaterial.needsUpdate = true;
+  }
+  if (oldTex && oldTex.dispose) oldTex.dispose();
+}
+
+function scheduleSliceRefresh(autoPeek = false) {
+  if (autoPeek && state.explodeTarget < 0.2) {
+    setExplode(48);
+  }
+  clearTimeout(sliceRefreshTimer);
+  sliceRefreshTimer = setTimeout(() => {
+    if (activeImageContext) refreshForegroundSlice(activeImageContext);
+  }, 30);
+}
+
+function rebuildEffectiveDepth(imgCtx, updateSlice = true) {
+  if (!imgCtx) return;
+  const eff = buildEffectiveField(imgCtx);
+  imgCtx.gridDepth = sampleFieldToGrid(eff, imgCtx.dw, imgCtx.dh, imgCtx.segX, imgCtx.segY);
+  imgCtx.gridWireDepth = sampleFieldToGrid(eff, imgCtx.dw, imgCtx.dh, imgCtx.wireSegX, imgCtx.wireSegY);
+  applyDepthDisplacement(imgCtx);
+  if (updateSlice) refreshForegroundSlice(imgCtx);
 }
 
 async function loadImageAsHologram(url, fileName) {
@@ -792,7 +931,6 @@ async function loadImageAsHologram(url, fileName) {
   const cleanName = fileName.replace(/\.[^.]+$/, "");
   const img = await loadHtmlImage(url);
 
-  // High-res visual canvas (max 1024px)
   const texScale = Math.min(1, 1024 / Math.max(img.width, img.height));
   const texW = Math.max(64, Math.round(img.width * texScale));
   const texH = Math.max(64, Math.round(img.height * texScale));
@@ -801,7 +939,6 @@ async function loadImageAsHologram(url, fileName) {
   texCanvas.height = texH;
   texCanvas.getContext("2d").drawImage(img, 0, 0, texW, texH);
 
-  // Analysis canvas for fast & AI depth (max 384px for snappy speed)
   const dScale = Math.min(1, 384 / Math.max(img.width, img.height));
   const dw = Math.max(64, Math.round(img.width * dScale));
   const dh = Math.max(64, Math.round(img.height * dScale));
@@ -816,8 +953,6 @@ async function loadImageAsHologram(url, fileName) {
   colorTex.colorSpace = THREE.SRGBColorSpace;
   colorTex.anisotropy = 4;
 
-  const fgTex = buildForegroundSliceTexture(texCanvas, fast.field, dw, dh, 0.54);
-
   const aspect = img.width / Math.max(1, img.height);
   const planeW = aspect >= 1 ? 2.6 : 2.6 * aspect;
   const planeH = aspect >= 1 ? 2.6 / aspect : 2.6;
@@ -828,7 +963,6 @@ async function loadImageAsHologram(url, fileName) {
 
   const group = new THREE.Group();
 
-  // Layer 1: Primary 3D Relief Surface
   const reliefGeo = new THREE.PlaneGeometry(planeW, planeH, segX, segY);
   const reliefMat = new THREE.MeshStandardMaterial({
     map: colorTex, roughness: 0.36, metalness: 0.08,
@@ -837,25 +971,27 @@ async function loadImageAsHologram(url, fileName) {
   const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat);
   reliefMesh.name = `${cleanName} — 3D Relief Surface`;
   reliefMesh.userData.isImageLayer = true;
+  reliefMesh.userData.isRelief = true;
   reliefMesh.userData.imageMap = colorTex;
   reliefMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, 0.2);
   group.add(reliefMesh);
 
-  // Layer 2: Foreground Depth Subject Slice
+  const placeholderTex = buildBandSliceTexture(
+    texCanvas, fast.field, dw, dh, state.sliceMinPct, state.sliceMaxPct, state.sliceFeatherPct
+  );
   const fgGeo = new THREE.PlaneGeometry(planeW, planeH, segX, segY);
   const fgMat = new THREE.MeshStandardMaterial({
-    map: fgTex, roughness: 0.25, metalness: 0.15,
-    transparent: true, alphaTest: 0.06, opacity: 0.92, side: THREE.DoubleSide,
+    map: placeholderTex, roughness: 0.25, metalness: 0.15,
+    transparent: true, alphaTest: 0.05, opacity: 0.94, side: THREE.DoubleSide,
   });
   const fgMesh = new THREE.Mesh(fgGeo, fgMat);
-  fgMesh.name = `${cleanName} — Foreground Subject Layer`;
+  fgMesh.name = `${cleanName} — Isolated Subject Slice`;
   fgMesh.userData.isImageLayer = true;
   fgMesh.userData.isFgSlice = true;
-  fgMesh.userData.imageMap = fgTex;
+  fgMesh.userData.imageMap = placeholderTex;
   fgMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, 1.15);
   group.add(fgMesh);
 
-  // Layer 3: Topographic Wireframe Scan
   const wireGeo = new THREE.PlaneGeometry(planeW, planeH, wireSegX, wireSegY);
   const wireMat = new THREE.MeshBasicMaterial({
     color: 0xf5b938, wireframe: true, transparent: true, opacity: 0.24,
@@ -866,7 +1002,6 @@ async function loadImageAsHologram(url, fileName) {
   wireMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, -0.45);
   group.add(wireMesh);
 
-  // Layer 4: Holographic Projector Back Frame
   const frameGeo = new THREE.RingGeometry(
     Math.hypot(planeW, planeH) * 0.49,
     Math.hypot(planeW, planeH) * 0.515,
@@ -886,25 +1021,26 @@ async function loadImageAsHologram(url, fileName) {
 
   const imgCtx = {
     token,
+    cleanName,
+    colorTex,
     texCanvas,
     depthCanvas,
-    dw,
-    dh,
-    segX,
-    segY,
-    wireSegX,
-    wireSegY,
+    dw, dh, segX, segY, wireSegX, wireSegY,
     hasTransparency: fast.hasTransparency,
     alpha: fast.alpha,
+    fastField: fast.field,
+    aiField: null,
+    activeField: fast.field,
     reliefMesh,
     fgMesh,
     wireMesh,
-    gridDepth: sampleFieldToGrid(fast.field, dw, dh, segX, segY),
-    gridWireDepth: sampleFieldToGrid(fast.field, dw, dh, wireSegX, wireSegY),
+    gridDepth: null,
+    gridWireDepth: null,
     aiDone: false,
   };
 
-  applyDepthDisplacement(imgCtx);
+  rebuildEffectiveDepth(imgCtx, true);
+
   state.activeModel = fileName;
   state.isImageHolo = true;
   activeImageContext = imgCtx;
@@ -967,21 +1103,9 @@ async function runAiDepthUpgrade(imgCtx) {
       const val = dPx[i * 4] / 255;
       rawField[i] = imgCtx.hasTransparency && imgCtx.alpha[i] < 0.12 ? 0 : val;
     }
-    const aiField = boxBlurFloat(rawField, imgCtx.dw, imgCtx.dh, 1);
+    imgCtx.aiField = boxBlurFloat(rawField, imgCtx.dw, imgCtx.dh, 1);
 
-    imgCtx.gridDepth = sampleFieldToGrid(aiField, imgCtx.dw, imgCtx.dh, imgCtx.segX, imgCtx.segY);
-    imgCtx.gridWireDepth = sampleFieldToGrid(aiField, imgCtx.dw, imgCtx.dh, imgCtx.wireSegX, imgCtx.wireSegY);
-    applyDepthDisplacement(imgCtx);
-
-    // Refresh foreground cutout using true AI depth map
-    const oldFgTex = imgCtx.fgMesh.userData.imageMap;
-    const newFgTex = buildForegroundSliceTexture(imgCtx.texCanvas, aiField, imgCtx.dw, imgCtx.dh, 0.54);
-    imgCtx.fgMesh.userData.imageMap = newFgTex;
-    if (imgCtx.fgMesh.userData.origMaterial) {
-      imgCtx.fgMesh.userData.origMaterial.map = newFgTex;
-      imgCtx.fgMesh.userData.origMaterial.needsUpdate = true;
-    }
-    if (oldFgTex && oldFgTex.dispose) oldFgTex.dispose();
+    rebuildEffectiveDepth(imgCtx, true);
     applyShader(state.shader, false);
 
     imgCtx.aiDone = true;
@@ -997,7 +1121,78 @@ async function runAiDepthUpgrade(imgCtx) {
   }
 }
 
-// ---- Model Normalization, Auto-Explode Vectors & Shader Engine ----
+// ---- Local .GLB Exporter (Saves to models/) ----
+async function exportActiveToGlb(customName = "") {
+  if (!activeModelRoot) {
+    showToast("No active model to export");
+    return;
+  }
+  const baseName = (customName || String(state.activeModel || "hologram"))
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9_-]/g, "_");
+  const fileName = state.isImageHolo ? `${baseName}_relief.glb` : `${baseName}_export.glb`;
+
+  let targetObj = null;
+  let tempRestores = [];
+
+  if (state.isImageHolo && activeImageContext) {
+    const cleanGeo = activeImageContext.reliefMesh.geometry.clone();
+    const cleanMat = new THREE.MeshStandardMaterial({
+      map: activeImageContext.colorTex,
+      roughness: 0.4,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+    });
+    const cleanMesh = new THREE.Mesh(cleanGeo, cleanMat);
+    cleanMesh.name = `${baseName}_relief`;
+    targetObj = cleanMesh;
+  } else {
+    targetObj = activeModelRoot;
+    targetObj.traverse((obj) => {
+      if (obj.userData && obj.userData.isHoloEdge) {
+        tempRestores.push({ obj, prop: "visible", val: obj.visible });
+        obj.visible = false;
+      } else if (obj.isMesh && obj.userData && obj.userData.origMaterial && obj.material !== obj.userData.origMaterial) {
+        tempRestores.push({ obj, prop: "material", val: obj.material });
+        obj.material = obj.userData.origMaterial;
+      }
+    });
+  }
+
+  showToast(`Exporting ${fileName}...`);
+  gltfExporter.parse(
+    targetObj,
+    async (result) => {
+      for (const r of tempRestores) r.obj[r.prop] = r.val;
+      if (state.isImageHolo && targetObj.geometry) {
+        targetObj.geometry.dispose();
+        targetObj.material.dispose();
+      }
+      try {
+        const res = await fetch(`/api/upload?name=${encodeURIComponent(fileName)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: result,
+        });
+        if (!res.ok) throw new Error("Upload rejected");
+        await refreshModelsList();
+        playBeep(1020, 0.1);
+        showToast(`Saved ${fileName} to models/`);
+      } catch (err) {
+        console.error(err);
+        showToast("GLB export upload failed");
+      }
+    },
+    (err) => {
+      for (const r of tempRestores) r.obj[r.prop] = r.val;
+      console.error("GLTFExporter error:", err);
+      showToast("GLB export failed");
+    },
+    { binary: true }
+  );
+}
+
+// ---- Model Normalization, Auto-Explode Vectors & Shaders ----
 function disposeCurrentModel() {
   if (!activeModelRoot) return;
   holoPivot.remove(activeModelRoot);
@@ -1013,8 +1208,7 @@ function disposeCurrentModel() {
       });
     }
     if (obj.userData && obj.userData.origMaterial && obj.userData.origMaterial !== obj.material) {
-      const om = obj.userData.origMaterial;
-      if (om.dispose) om.dispose();
+      if (obj.userData.origMaterial.dispose) obj.userData.origMaterial.dispose();
     }
   });
   activeModelRoot = null;
@@ -1104,12 +1298,9 @@ function applyShader(mode, notify = true) {
       oldEdge.material.dispose();
     }
 
-    // Specialized shading for 2.5D image hologram layers so the image always stays sharp & recognizable
     if (mesh.userData.isTopoWire) {
       mesh.material = new THREE.MeshBasicMaterial({
-        color: themeHex,
-        wireframe: true,
-        transparent: true,
+        color: themeHex, wireframe: true, transparent: true,
         opacity: mode === "wireframe" ? 0.65 : (mode === "solid" ? 0.12 : 0.28),
       });
       continue;
@@ -1120,7 +1311,7 @@ function applyShader(mode, notify = true) {
       if (mode === "solid") {
         mesh.material = new THREE.MeshStandardMaterial({
           map: tex, roughness: 0.34, metalness: 0.08,
-          transparent: true, alphaTest: 0.06, side: THREE.DoubleSide,
+          transparent: true, alphaTest: 0.05, side: THREE.DoubleSide,
         });
       } else if (mode === "wireframe") {
         mesh.material = new THREE.MeshStandardMaterial({
@@ -1136,14 +1327,13 @@ function applyShader(mode, notify = true) {
           emissiveMap: tex,
           emissiveIntensity: 0.85,
           roughness: 0.25, metalness: 0.12,
-          transparent: true, alphaTest: 0.06, opacity: 0.92,
+          transparent: true, alphaTest: 0.05, opacity: 0.92,
           side: THREE.DoubleSide,
         });
       }
       continue;
     }
 
-    // Standard 3D mesh shading
     if (mode === "solid") {
       mesh.material = mesh.userData.origMaterial;
     } else if (mode === "wireframe") {
@@ -1200,6 +1390,51 @@ function setDepthPct(pct, fromSlider = false) {
   depthValEl.textContent = `${clamped}%`;
   if (!fromSlider) depthSlider.value = String(clamped);
   if (activeImageContext) applyDepthDisplacement(activeImageContext);
+}
+
+function setSliceMin(pct, fromSlider = false) {
+  const clamped = Math.max(0, Math.min(96, Math.round(pct)));
+  state.sliceMinPct = clamped;
+  if (state.sliceMaxPct <= clamped + 2) {
+    state.sliceMaxPct = Math.min(100, clamped + 2);
+    sliceMaxSlider.value = String(state.sliceMaxPct);
+    sliceMaxValEl.textContent = `${state.sliceMaxPct}%`;
+  }
+  sliceMinValEl.textContent = `${clamped}%`;
+  if (!fromSlider) sliceMinSlider.value = String(clamped);
+  scheduleSliceRefresh(true);
+}
+
+function setSliceMax(pct, fromSlider = false) {
+  const clamped = Math.max(4, Math.min(100, Math.round(pct)));
+  state.sliceMaxPct = clamped;
+  if (state.sliceMinPct >= clamped - 2) {
+    state.sliceMinPct = Math.max(0, clamped - 2);
+    sliceMinSlider.value = String(state.sliceMinPct);
+    sliceMinValEl.textContent = `${state.sliceMinPct}%`;
+  }
+  sliceMaxValEl.textContent = `${clamped}%`;
+  if (!fromSlider) sliceMaxSlider.value = String(clamped);
+  scheduleSliceRefresh(true);
+}
+
+function setSliceFeather(pct, fromSlider = false) {
+  const clamped = Math.max(2, Math.min(35, Math.round(pct)));
+  state.sliceFeatherPct = clamped;
+  sliceFeatherValEl.textContent = `${clamped}%`;
+  if (!fromSlider) sliceFeatherSlider.value = String(clamped);
+  scheduleSliceRefresh(false);
+}
+
+function setSubjectFocus(on, notify = true) {
+  state.subjectFocus = Boolean(on);
+  focusBtn.textContent = state.subjectFocus ? "Focus: ON" : "Focus: OFF";
+  focusBtn.classList.toggle("active", state.subjectFocus);
+  if (activeImageContext) rebuildEffectiveDepth(activeImageContext, true);
+  if (notify) {
+    playBeep(state.subjectFocus ? 820 : 540, 0.05);
+    showToast(state.subjectFocus ? "Subject Center-Focus ON" : "Raw Camera Depth ON");
+  }
 }
 
 function setBackdrop(mode, notify = true) {
@@ -1299,7 +1534,6 @@ function showAllParts() {
   pushTelemetry();
 }
 
-// ---- Model Loading (Procedural, 3D Files, or 2D Images) ----
 function clearImageMode() {
   imageLoadToken++;
   state.isImageHolo = false;
@@ -1427,7 +1661,6 @@ function cycleModel(delta) {
   loadModelById(state.models[next].id);
 }
 
-// ---- Mouse Click Raycast Inspector ----
 renderer.domElement.addEventListener("click", (e) => {
   const rect = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(
@@ -1445,7 +1678,7 @@ renderer.domElement.addEventListener("click", (e) => {
   }
 });
 
-// ---- MediaPipe Bare-Hand Tracking Engine ----
+// ---- MediaPipe Bare-Hand Tracking ----
 let handLandmarker = null;
 let mediaStream = null;
 let lastVideoTime = -1;
@@ -1534,19 +1767,15 @@ function processHands(allHands) {
   pointerTag.style.display = "none";
 
   if (!allHands || allHands.length === 0) {
-    prevPinchPos = null;
-    prevTwoHandDist = null;
-    fistStartTs = 0;
-    fistTriggered = false;
-    swipeHistory = [];
+    prevPinchPos = null; prevTwoHandDist = null;
+    fistStartTs = 0; fistTriggered = false; swipeHistory = [];
     gestureBadge.textContent = state.cameraOn ? "HANDS: READY" : "HANDS: OFF";
     drawHandsOverlay([], null);
     return;
   }
 
   if (allHands.length >= 2) {
-    prevPinchPos = null;
-    fistStartTs = 0;
+    prevPinchPos = null; fistStartTs = 0;
     const h1 = classifyHand(allHands[0]);
     const h2 = classifyHand(allHands[1]);
     const p1 = { x: 1 - allHands[0][9].x, y: allHands[0][9].y };
@@ -1654,12 +1883,12 @@ function processHands(allHands) {
 async function initHandLandmarker() {
   if (handLandmarker) return handLandmarker;
   gestureBadge.textContent = "HANDS: LOADING AI...";
-  const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs");
+  const visionMod = await import("[https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs](https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs)");
   const { FilesetResolver, HandLandmarker } = visionMod;
   const fileset = await FilesetResolver.forVisionTasks(
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm"
+    "[https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm](https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm)"
   );
-  const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
+  const modelUrl = "[https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task)";
   try {
     handLandmarker = await HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
@@ -1714,7 +1943,7 @@ async function toggleCamera(enable) {
   }
 }
 
-// ---- Python Bridge (SSE + Telemetry) ----
+// ---- Python Bridge ----
 function pushTelemetry() {
   fetch("/api/telemetry", {
     method: "POST",
@@ -1726,6 +1955,9 @@ function pushTelemetry() {
       explode_pct: Math.round(state.explodeTarget * 100),
       scale_pct: Math.round(state.scaleTarget * 100),
       depth_pct: state.depthPct,
+      slice_min_pct: state.sliceMinPct,
+      slice_max_pct: state.sliceMaxPct,
+      subject_focus: state.subjectFocus,
       locked: state.locked,
       selected_part: state.selectedPart,
       part_count: interactableMeshes.length,
@@ -1744,6 +1976,11 @@ function connectSSE() {
       else if (action === "explode") setExplode(Number(value));
       else if (action === "scale") setScalePct(Number(value));
       else if (action === "depth") setDepthPct(Number(value));
+      else if (action === "slice_min") setSliceMin(Number(value));
+      else if (action === "slice_max") setSliceMax(Number(value));
+      else if (action === "slice_feather") setSliceFeather(Number(value));
+      else if (action === "subject_focus") setSubjectFocus(target !== "off");
+      else if (action === "export_glb") exportActiveToGlb(target || "");
       else if (action === "shader" && target) applyShader(target);
       else if (action === "backdrop" && target) setBackdrop(target);
       else if (action === "lock") setLocked(target ? target === "on" : !state.locked);
@@ -1761,13 +1998,16 @@ function connectSSE() {
   es.onerror = () => { es.close(); setTimeout(connectSSE, 1500); };
 }
 
-// ---- UI Event Wiring ----
+// ---- UI Wiring ----
 document.querySelectorAll(".shader-btn").forEach((b) => {
   b.addEventListener("click", () => applyShader(b.dataset.shader));
 });
 explodeSlider.addEventListener("input", (e) => setExplode(Number(e.target.value), true));
 scaleSlider.addEventListener("input", (e) => setScalePct(Number(e.target.value), true));
 depthSlider.addEventListener("input", (e) => setDepthPct(Number(e.target.value), true));
+sliceMinSlider.addEventListener("input", (e) => setSliceMin(Number(e.target.value), true));
+sliceMaxSlider.addEventListener("input", (e) => setSliceMax(Number(e.target.value), true));
+sliceFeatherSlider.addEventListener("input", (e) => setSliceFeather(Number(e.target.value), true));
 
 aiDepthBtn.addEventListener("click", () => {
   state.aiDepthEnabled = !state.aiDepthEnabled;
@@ -1777,13 +2017,23 @@ aiDepthBtn.addEventListener("click", () => {
     runAiDepthUpgrade(activeImageContext);
   }
 });
+focusBtn.addEventListener("click", () => setSubjectFocus(!state.subjectFocus));
 invertDepthBtn.addEventListener("click", () => {
   state.invertDepth = !state.invertDepth;
   invertDepthBtn.classList.toggle("active", state.invertDepth);
-  if (activeImageContext) applyDepthDisplacement(activeImageContext);
+  if (activeImageContext) rebuildEffectiveDepth(activeImageContext, true);
   playBeep(640, 0.05);
 });
+sliceResetBtn.addEventListener("click", () => {
+  setSliceMin(42);
+  setSliceMax(88);
+  setSliceFeather(12);
+  setSubjectFocus(true, false);
+  playBeep(760, 0.05);
+  showToast("Slice Defaults Restored");
+});
 
+exportGlbBtn.addEventListener("click", () => exportActiveToGlb());
 camBtn.addEventListener("click", () => toggleCamera(!state.cameraOn));
 backdropBtn.addEventListener("click", () => setBackdrop(state.backdrop === "grid" ? "ar" : "grid"));
 lockBtn.addEventListener("click", () => setLocked(!state.locked));
@@ -1819,7 +2069,7 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// ---- Main Animation Loop ----
+// ---- Main Loop ----
 let frameCount = 0;
 let fpsLast = performance.now();
 
@@ -1847,9 +2097,8 @@ function animate() {
     if (m.userData.basePos && m.userData.explodeVec) {
       m.position.copy(m.userData.basePos).addScaledVector(m.userData.explodeVec, state.explodeCurrent);
     }
-    // Keep foreground slice subtle at 0% explode so the photo is razor-sharp, then emerge smoothly
     if (m.userData.isFgSlice && m.material && m.material.opacity !== undefined) {
-      m.material.opacity = state.explodeCurrent < 0.03 ? 0.0 : Math.min(0.95, 0.25 + state.explodeCurrent * 0.75);
+      m.material.opacity = state.explodeCurrent < 0.03 ? 0.0 : Math.min(0.96, 0.3 + state.explodeCurrent * 0.7);
     }
   }
 
@@ -1875,7 +2124,6 @@ function animate() {
   }
 }
 
-// ---- Boot ----
 await refreshModelsList();
 await loadModelById("arc_reactor");
 connectSSE();

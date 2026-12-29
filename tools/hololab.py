@@ -289,7 +289,7 @@ def hololab_control(action: str, target: str = "", value: int = 0) -> str:
     """Control the Bare-Hand 3D Hologram Lab workbench (models, exploded view, shaders, AR webcam, part inspection).
 
     Args:
-        action: One of: open, close, load, explode, scale, shader, backdrop, lock, reset, inspect, hide_part, show_all, next_model, prev_model, list_models
+        action: One of: open, close, load, explode, scale, depth, slice_min, slice_max, slice_feather, subject_focus, export_glb, shader, backdrop, lock, reset, inspect, hide_part, show_all, next_model, prev_model, list_models
         target: Model name ('arc_reactor', 'orbital_core', 'cs_tree', or filename), shader ('gold', 'doom', 'wireframe', 'solid'), backdrop ('grid' or 'ar'), or part name
         value: Numeric percentage for explode (0-100) or scale (35-260)
     """
@@ -335,6 +335,29 @@ def hololab_control(action: str, target: str = "", value: int = 0) -> str:
         pct = max(0, min(100, int(value or 55)))
         _lab.emit({"type": "cmd", "action": "depth", "target": "", "value": pct})
         return f"Set 2.5D image hologram depth intensity to {pct}%."
+    if act == "slice_min":
+        pct = max(0, min(100, int(value or 42)))
+        _lab.emit({"type": "cmd", "action": "slice_min", "target": "", "value": pct})
+        return f"Set HoloLab background slice cutoff to {pct}%."
+
+    if act == "slice_max":
+        pct = max(0, min(100, int(value or 88)))
+        _lab.emit({"type": "cmd", "action": "slice_max", "target": "", "value": pct})
+        return f"Set HoloLab near-foreground slice cap to {pct}%."
+
+    if act == "slice_feather":
+        pct = max(2, min(35, int(value or 12)))
+        _lab.emit({"type": "cmd", "action": "slice_feather", "target": "", "value": pct})
+        return f"Set HoloLab slice edge feather to {pct}%."
+
+    if act == "subject_focus":
+        mode = "off" if target.strip().lower() in ("off", "false", "0", "disable") else "on"
+        _lab.emit({"type": "cmd", "action": "subject_focus", "target": mode, "value": 0})
+        return f"Turned HoloLab subject center-focus {mode.upper()}."
+
+    if act == "export_glb":
+        _lab.emit({"type": "cmd", "action": "export_glb", "target": target, "value": 0})
+        return "Exporting active hologram as a .glb into models/."
 
     if act == "shader":
         mode = target.strip().lower() or "gold"

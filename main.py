@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import threading
+from tools.mouse_ctrl import MOUSE_CTRL
 from pathlib import Path
 from tools.hololab import HOLOLAB, open_hololab
 from tools.protocols import PROTOCOLS, bind_protocol_tools, run_protocol
@@ -71,6 +72,7 @@ _register_tools(TOOLS, OS_TOOLS, "os_tools")
 _register_tools(TOOLS, GESTURES, "gestures")
 _register_tools(TOOLS, PROTOCOLS, "protocols")
 _register_tools(TOOLS, HOLOLAB, "hololab")
+_register_tools(TOOLS, MOUSE_CTRL, "mouse_ctrl")
 
 TOOLS = apply_safety_gates(TOOLS)
 bind_protocol_tools(TOOLS)
