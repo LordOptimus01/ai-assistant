@@ -30,3 +30,6 @@ reminders.json
 JarvisBuilds/
 JarvisStudy/
 JarvisStudio/
+builds/
+models/
+schedules.json

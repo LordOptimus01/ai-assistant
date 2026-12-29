@@ -269,23 +269,6 @@ def read_notes() -> str:
         return "No notes yet."
     return NOTES_FILE.read_text(encoding="utf-8") or "No notes yet."
 
-
-def set_reminder(message: str, minutes: float) -> str:
-    """Remind the user after some minutes. Works only while the assistant is running.
-
-    Args:
-        message: What to remind the user about
-        minutes: How many minutes from now
-    """
-    minutes = float(minutes)
-    if not 0 < minutes <= 1440:
-        return "Minutes must be between 0 and 1440."
-    timer = threading.Timer(minutes * 60, lambda: print(f"\n\aREMINDER: {message}\n"))
-    timer.daemon = True
-    timer.start()
-    return f"Reminder set for {minutes:g} minutes from now."
-
-
 OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -329,6 +312,6 @@ EXTRA_TOOLS = {
     f.__name__: f
     for f in (
         open_app, close_app, search_google, search_youtube, get_weather,
-        wikipedia_summary, add_note, read_notes, set_reminder, calculate, lock_pc,
+        wikipedia_summary, add_note, read_notes, calculate, lock_pc,
     )
 }

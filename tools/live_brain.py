@@ -56,7 +56,20 @@ def _on_orb_event(event_name: str, _payload: dict) -> None:
     if sink is not None:
         loop, q = sink
         if not loop.is_closed():
-            loop.call_soon_threadsafe(q.put_nowait, mode)
+            loop.call_soon_threadsafe(q.put_nowait, ("persona", mode))
+
+
+def send_text_to_live(text: str) -> bool:
+    """Inject a typed HUD command or thermal note into an active Gemini Live session."""
+    with _sink_lock:
+        sink = _active_persona_sink
+    if sink is None:
+        return False
+    loop, q = sink
+    if loop.is_closed():
+        return False
+    loop.call_soon_threadsafe(q.put_nowait, ("text", text))
+    return True
 
 
 register_orb_listener(_on_orb_event)
@@ -230,7 +243,7 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
     stop_event = asyncio.Event()
     fx_reset_event = threading.Event()
     mic_queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=25)
-    persona_queue: asyncio.Queue[str] = asyncio.Queue()
+    persona_queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
     speaker_queue: queue.Queue[bytes | None] = queue.Queue()
     loop = asyncio.get_running_loop()
 
@@ -293,7 +306,7 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
         + doom_protocol_rules
         + (f"\n\n{saved_memory}" if saved_memory else "")
     )
-
+    "During a viva, ask one question at a time, wait for the answer, probe gently, and call study_partner(action='save_viva', ...) at the end. "
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=live_instructions,
@@ -306,6 +319,9 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        context_window_compression=types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow(),
+        ),
     )
 
     def speaker_worker() -> None:
@@ -353,6 +369,11 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
         if not stop_event.is_set():
             loop.call_soon_threadsafe(_enqueue_mic, bytes(indata))
 
+    LONG_TOOLS = {
+        "study_partner", "lecture_manager", "web_lookup", "dev_workspace",
+        "build_project", "edit_last_build", "deep_research",
+        "stop_lecture_and_summarize", "summarize_lecture_file", "prepare_study_notes",
+    }
     async def handle_tool_calls(session, function_calls) -> None:
         responses = []
         for fc in function_calls:
@@ -364,31 +385,48 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
             if fc.name == "set_persona_mode":
                 state["tool_persona_until"] = time.monotonic() + 2.5
                 fx_reset_event.set()
+            timeout_sec = 180.0 if fc.name in LONG_TOOLS else 25.0
             try:
-                result = await asyncio.to_thread(fn, **args) if fn else f"Unknown tool: {fc.name}"
+                if fn:
+                    raw_res = await asyncio.wait_for(
+                        asyncio.to_thread(fn, **args), timeout=timeout_sec
+                    )
+                    result = str(raw_res)
+                else:
+                    result = f"Unknown tool: {fc.name}"
+            except asyncio.TimeoutError:
+                result = f"Tool '{fc.name}' timed out after {int(timeout_sec)}s. Let the user know concisely."
             except Exception as err:
                 result = f"Tool error: {err}"
+
+            if len(result) > 2500:
+                result = result[:2500] + "\n...[truncated for live voice]"
+
             hud.log(f"Done: {fc.name}")
             responses.append(
                 types.FunctionResponse(
                     id=fc.id,
                     name=fc.name,
-                    response={"result": str(result)},
+                    response={"result": result},
                 )
             )
         if responses and not stop_event.is_set():
             await session.send_tool_response(function_responses=responses)
 
     async def persona_sync_loop(session) -> None:
-        """React immediately when Snap + Fist or HUD buttons flip between Jarvis and Doom."""
+        """React immediately when Snap + Fist, HUD buttons, or typed commands arrive."""
         while not stop_event.is_set():
             try:
-                mode = await asyncio.wait_for(persona_queue.get(), timeout=0.3)
+                kind, payload = await asyncio.wait_for(persona_queue.get(), timeout=0.3)
             except asyncio.TimeoutError:
                 continue
 
+            if kind == "text":
+                await session.send_realtime_input(text=payload)
+                continue
+
+            mode = payload
             fx_reset_event.set()
-            # Skip redundant prompt if Gemini itself just called set_persona_mode by voice
             if time.monotonic() < state["tool_persona_until"]:
                 continue
 
@@ -439,6 +477,7 @@ async def _live_session_async(tools_map: dict, system_prompt: str, model: str) -
                 if response.tool_call and response.tool_call.function_calls:
                     asyncio.create_task(
                         handle_tool_calls(session, response.tool_call.function_calls)
+
                     )
                     continue
 

@@ -6,7 +6,7 @@ import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
-
+from tools.keyboard_ctrl import press_key, type_text_native
 OUTPUT_DIR = Path(r"D:\Projects\JarvisBuilds")
 ALLOWED = {".html", ".css", ".js", ".txt", ".md", ".py", ".csv", ".json"}
 # Never type into these: pasted text could run as a command or change your code
@@ -50,29 +50,9 @@ def _window_title() -> str:
     return buffer.value
 
 
-def type_text(text: str) -> str:
-    """Type text where the user's cursor is, such as a search bar, chat box or document.
-    The user gets 5 seconds to click the right place. It does not press Enter.
-
-    Args:
-        text: The text to type
-    """
-    import pyautogui
-    import pyperclip
-
-    print("  Click where you want the text. Typing in 5 seconds...")
-    time.sleep(5)
-    title = _window_title()
-    if any(word in title.lower() for word in BLOCKED_WINDOWS):
-        return "Not typed: a code or terminal window was in front."
-    previous = pyperclip.paste()
-    try:
-        pyperclip.copy(text.rstrip("\r\n"))
-        pyautogui.hotkey("ctrl", "v")
-        time.sleep(0.5)  # let the app read the clipboard before restoring it
-    finally:
-        pyperclip.copy(previous)
-    return "Typed it. Check it, then press Enter yourself."
+def type_text(text: str, press_enter: bool = False) -> str:
+    """Type text directly into the currently focused window, optionally pressing Enter after."""
+    return type_text_native(text, press_enter=press_enter)
 
 
 def draft_whatsapp(message: str, phone: str = "") -> str:
@@ -100,4 +80,4 @@ def draft_email(subject: str, body: str, to: str = "") -> str:
     return "Email draft opened in Gmail. Check it, then press send."
 
 
-WRITER = {f.__name__: f for f in (create_file, type_text, draft_whatsapp, draft_email)}
+WRITER = {f.__name__: f for f in (create_file, type_text, press_key, draft_whatsapp, draft_email)}

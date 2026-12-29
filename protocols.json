@@ -1,0 +1,129 @@
+{
+  "study": {
+    "description": "Exam & deep study workspace: 65% brightness, NotebookLM, and 45-min focus mode.",
+    "aliases": [
+      "exam",
+      "revision",
+      "focus"
+    ],
+    "steps": [
+      {
+        "tool": "set_brightness",
+        "args": {
+          "level": 65
+        }
+      },
+      {
+        "tool": "set_volume",
+        "args": {
+          "level": 45
+        }
+      },
+      {
+        "tool": "open_website",
+        "args": {
+          "url": "https://notebooklm.google.com"
+        }
+      },
+      {
+        "tool": "start_focus_mode",
+        "args": {
+          "minutes": 45,
+          "label": "Study Protocol"
+        }
+      }
+    ]
+  },
+  "dev": {
+    "description": "Coding workspace: 80% brightness, PyCharm, and GitHub.",
+    "aliases": [
+      "coding",
+      "code",
+      "work"
+    ],
+    "steps": [
+      {
+        "tool": "set_brightness",
+        "args": {
+          "level": 80
+        }
+      },
+      {
+        "tool": "set_volume",
+        "args": {
+          "level": 40
+        }
+      },
+      {
+        "tool": "open_app",
+        "args": {
+          "name": "pycharm"
+        }
+      },
+      {
+        "tool": "open_website",
+        "args": {
+          "url": "https://github.com"
+        }
+      }
+    ]
+  },
+  "gaming": {
+    "description": "Low-overhead gaming mode: stops webcam gestures, checks RAM hogs, and hides the HUD.",
+    "aliases": [
+      "stealth",
+      "game",
+      "fps"
+    ],
+    "steps": [
+      {
+        "tool": "stop_gestures",
+        "args": {}
+      },
+      {
+        "tool": "top_resource_hogs",
+        "args": {
+          "metric": "ram",
+          "count": 3
+        }
+      },
+      {
+        "tool": "hud_close",
+        "args": {}
+      }
+    ]
+  },
+  "doom": {
+    "description": "Latverian takeover: engages Doctor Doom emerald core, dims screen, and arms gestures.",
+    "aliases": [
+      "latveria",
+      "lockdown"
+    ],
+    "steps": [
+      {
+        "tool": "set_persona_mode",
+        "args": {
+          "mode": "doom"
+        }
+      },
+      {
+        "tool": "set_brightness",
+        "args": {
+          "level": 55
+        }
+      },
+      {
+        "tool": "set_volume",
+        "args": {
+          "level": 65
+        }
+      },
+      {
+        "tool": "start_gestures",
+        "args": {
+          "profile": "media"
+        }
+      }
+    ]
+  }
+}

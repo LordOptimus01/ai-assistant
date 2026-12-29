@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>J.A.R.V.I.S // Bare-Hand 3D Hologram Lab</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root {
+    --accent: #f5b938;
+    --accent-soft: rgba(245, 185, 56, 0.18);
+    --accent-border: rgba(245, 185, 56, 0.42);
+    --bg: #04060b;
+    --glass: rgba(8, 12, 20, 0.72);
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+  }
+  body.theme-doom {
+    --accent: #10b981;
+    --accent-soft: rgba(16, 185, 129, 0.2);
+    --accent-border: rgba(16, 185, 129, 0.48);
+  }
+  body.theme-wireframe {
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.2);
+    --accent-border: rgba(56, 189, 248, 0.48);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+
+  #stage {
+    position: relative; width: 100vw; height: 100vh; overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, #111622 0%, #05070d 62%, #020306 100%);
+  }
+  #webcam {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1);
+    opacity: 0; transition: opacity 0.35s ease;
+    filter: contrast(1.06) brightness(0.76) saturate(0.85);
+    pointer-events: none;
+  }
+  #webcam.ar-on { opacity: 1; }
+  #ar-vignette {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at center, transparent 42%, rgba(2, 5, 12, 0.82) 100%);
+    transition: opacity 0.35s ease;
+  }
+  #ar-vignette.ar-on { opacity: 1; }
+
+  #three-canvas, #hand-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  #hand-canvas { pointer-events: none; z-index: 5; }
+
+  .corner {
+    position: absolute; width: 28px; height: 28px; pointer-events: none; z-index: 8;
+    border-color: var(--accent-border); border-style: solid;
+  }
+  .c-tl { top: 14px; left: 14px; border-width: 2px 0 0 2px; }
+  .c-tr { top: 14px; right: 14px; border-width: 2px 2px 0 0; }
+  .c-bl { bottom: 14px; left: 14px; border-width: 0 0 2px 2px; }
+  .c-br { bottom: 14px; right: 14px; border-width: 0 2px 2px 0; }
+
+  .topbar {
+    position: absolute; top: 18px; left: 24px; right: 24px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    pointer-events: none;
+  }
+  .topbar > * { pointer-events: auto; }
+  .glass {
+    background: var(--glass); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .brand-pill {
+    display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+    font-size: 12.5px; font-weight: 700; letter-spacing: 0.12em; color: var(--accent);
+    border-color: var(--accent-border);
+  }
+  .pulse-dot {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 12px var(--accent); animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .status-strip {
+    display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 12px;
+  }
+  .badge {
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: rgba(255,255,255,0.06); color: var(--muted); letter-spacing: 0.04em;
+  }
+  .badge.live { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+  .badge.locked { background: rgba(248, 113, 113, 0.2); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.5); }
+  .badge.ai { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); display: none; }
+  .badge.ai.show { display: inline-block; }
+
+  .dock-left {
+    position: absolute; top: 74px; left: 24px; width: 256px; z-index: 20;
+    padding: 12px; display: flex; flex-direction: column; gap: 12px;
+    max-height: calc(100vh - 150px); overflow-y: auto;
+  }
+  .section-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 6px;
+  }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .model-list { display: flex; flex-direction: column; gap: 5px; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04); color: var(--text);
+    padding: 7px 10px; font-size: 12px; font-weight: 600; text-align: left;
+    transition: all 0.16s ease;
+  }
+  button:hover { border-color: var(--accent-border); color: var(--accent); }
+  button.active {
+    background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+    box-shadow: 0 0 14px rgba(245, 185, 56, 0.12);
+  }
+  button.center { text-align: center; }
+
+  .slider-row { display: flex; flex-direction: column; gap: 5px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .slider-head b { color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  #depth-panel {
+    display: none; flex-direction: column; gap: 8px;
+    padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  #depth-panel.show { display: flex; }
+
+  .dock-right {
+    position: absolute; top: 74px; right: 24px; width: 248px; z-index: 20;
+    padding: 12px; display: flex; flex-direction: column; gap: 11px;
+  }
+  .part-card {
+    padding: 10px; border-radius: 9px;
+    background: rgba(0, 0, 0, 0.35); border: 1px solid var(--accent-border);
+  }
+  .part-name {
+    font-size: 13.5px; font-weight: 700; color: var(--accent);
+    margin-top: 3px; word-break: break-word;
+  }
+  .part-meta { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .guide-list { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); }
+  .guide-list b { color: var(--text); }
+
+  #pointer-tag {
+    position: absolute; z-index: 15; pointer-events: none; display: none;
+    transform: translate(16px, -50%);
+    padding: 5px 10px; border-radius: 8px;
+    background: rgba(5, 8, 15, 0.88); border: 1px solid var(--accent);
+    color: var(--accent); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em;
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.6); white-space: nowrap;
+  }
+
+  .bottombar {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 20;
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  }
+  #drop-overlay {
+    position: absolute; inset: 0; z-index: 50; display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+    background: rgba(4, 6, 12, 0.86); border: 2px dashed var(--accent);
+    color: var(--accent); font-size: 18px; font-weight: 700; letter-spacing: 0.08em;
+  }
+  #drop-overlay.show { display: flex; }
+
+  #toast {
+    position: absolute; bottom: 76px; left: 50%; transform: translateX(-50%); z-index: 30;
+    padding: 8px 15px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(8, 12, 20, 0.92); border: 1px solid var(--accent); color: var(--accent);
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  }
+  #toast.show { opacity: 1; }
+
+  #pip-wrap {
+    position: absolute; bottom: 20px; right: 24px; width: 176px; height: 112px; z-index: 18;
+    border-radius: 10px; overflow: hidden; border: 1px solid var(--accent-border);
+    background: #000; display: none;
+  }
+  #pip-wrap.show { display: block; }
+  #pip-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0.85; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="webcam" autoplay playsinline muted></video>
+  <div id="ar-vignette"></div>
+  <canvas id="three-canvas"></canvas>
+  <canvas id="hand-canvas"></canvas>
+
+  <div class="corner c-tl"></div>
+  <div class="corner c-tr"></div>
+  <div class="corner c-bl"></div>
+  <div class="corner c-br"></div>
+
+  <div id="pointer-tag"></div>
+  <div id="toast"></div>
+  <div id="drop-overlay">
+    <span>DROP 3D MODEL OR IMAGE HERE</span>
+    <span style="font-size:12px; color:#d1d5db; font-weight:500;">Supports .GLB, .GLTF, .OBJ, .STL, .PNG, .JPG, .WEBP</span>
+  </div>
+
+  <div class="topbar">
+    <div class="glass brand-pill">
+      <div class="pulse-dot"></div>
+      <span>J.A.R.V.I.S // 3D HOLOGRAM LAB</span>
+    </div>
+    <div class="glass status-strip">
+      <span id="ai-depth-badge" class="badge ai">AI DEPTH</span>
+      <span id="gesture-badge" class="badge live">HANDS: INITIALIZING</span>
+      <span id="lock-badge" class="badge">UNLOCKED</span>
+      <span id="fps-badge" class="badge">-- FPS</span>
+    </div>
+  </div>
+
+  <aside class="glass dock-left">
+    <div>
+      <div class="section-label">Models &amp; Image Scans</div>
+      <div id="model-list" class="model-list"></div>
+      <div style="margin-top:6px;">
+        <button id="upload-btn" class="center" style="width:100%;">+ Load 3D or .JPG / .PNG</button>
+        <input id="file-input" type="file" accept=".glb,.gltf,.obj,.stl,.png,.jpg,.jpeg,.webp" hidden />
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Shader Mode</div>
+      <div class="btn-grid">
+        <button class="center shader-btn active" data-shader="gold">Holo Gold</button>
+        <button class="center shader-btn" data-shader="doom">Doom Green</button>
+        <button class="center shader-btn" data-shader="wireframe">Blueprint</button>
+        <button class="center shader-btn" data-shader="solid">Original / PBR</button>
+      </div>
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-head"><span>EXPLODED VIEW</span><b id="explode-val">0%</b></div>
+      <input id="explode-slider" type="range" min="0" max="100" value="0" />
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-head"><span>SCALE</span><b id="scale-val">100%</b></div>
+      <input id="scale-slider" type="range" min="35" max="260" value="100" />
+    </div>
+
+    <div id="depth-panel">
+      <div class="slider-row">
+        <div class="slider-head"><span>2.5D RELIEF DEPTH</span><b id="depth-val">55%</b></div>
+        <input id="depth-slider" type="range" min="0" max="100" value="55" />
+      </div>
+      <div class="btn-grid">
+        <button id="ai-depth-btn" class="center active">AI Depth: ON</button>
+        <button id="invert-depth-btn" class="center">Invert Z</button>
+      </div>
+    </div>
+  </aside>
+
+  <aside class="glass dock-right">
+    <div>
+      <div class="section-label">Part Inspector</div>
+      <div class="part-card">
+        <div style="font-size:10px; color:var(--muted); letter-spacing:0.1em;">ACTIVE TARGET</div>
+        <div id="part-name" class="part-name">None — Point or Click</div>
+        <div id="part-meta" class="part-meta">Aim index finger or click any sub-part to inspect it, or ask Jarvis "What part is this?"</div>
+      </div>
+      <div class="btn-grid" style="margin-top:7px;">
+        <button id="hide-part-btn" class="center">Hide Part</button>
+        <button id="show-all-btn" class="center">Show All</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Bare-Hand Controls</div>
+      <div class="guide-list">
+        <div><b>1-Hand Pinch + Drag:</b> Spin 3D</div>
+        <div><b>Index Point:</b> Laser Part Select</div>
+        <div><b>Fist Hold:</b> Lock / Unlock Pose</div>
+        <div><b>2-Hand Pinch Spread:</b> Zoom</div>
+        <div><b>2-Hand Palms Apart:</b> Explode</div>
+        <div><b>Palm Swipe L/R:</b> Next Model</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="glass bottombar">
+    <button id="cam-btn" class="active">Hands Cam: ON</button>
+    <button id="backdrop-btn">Backdrop: Stark Grid</button>
+    <button id="lock-btn">Lock Pose</button>
+    <button id="reset-btn">Reset View</button>
+    <button id="sfx-btn" class="active">SFX: ON</button>
+  </div>
+
+  <div id="pip-wrap"><video id="pip-video" autoplay playsinline muted></video></div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],[0,17]
+];
+const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp"]);
+
+// ---- DOM refs ----
+const webcamEl = document.getElementById("webcam");
+const pipWrap = document.getElementById("pip-wrap");
+const pipVideo = document.getElementById("pip-video");
+const arVignette = document.getElementById("ar-vignette");
+const threeCanvas = document.getElementById("three-canvas");
+const handCanvas = document.getElementById("hand-canvas");
+const handCtx = handCanvas.getContext("2d");
+const aiDepthBadge = document.getElementById("ai-depth-badge");
+const gestureBadge = document.getElementById("gesture-badge");
+const lockBadge = document.getElementById("lock-badge");
+const fpsBadge = document.getElementById("fps-badge");
+const modelListEl = document.getElementById("model-list");
+const explodeSlider = document.getElementById("explode-slider");
+const explodeValEl = document.getElementById("explode-val");
+const scaleSlider = document.getElementById("scale-slider");
+const scaleValEl = document.getElementById("scale-val");
+const depthPanel = document.getElementById("depth-panel");
+const depthSlider = document.getElementById("depth-slider");
+const depthValEl = document.getElementById("depth-val");
+const aiDepthBtn = document.getElementById("ai-depth-btn");
+const invertDepthBtn = document.getElementById("invert-depth-btn");
+const partNameEl = document.getElementById("part-name");
+const partMetaEl = document.getElementById("part-meta");
+const pointerTag = document.getElementById("pointer-tag");
+const toastEl = document.getElementById("toast");
+const dropOverlay = document.getElementById("drop-overlay");
+const camBtn = document.getElementById("cam-btn");
+const backdropBtn = document.getElementById("backdrop-btn");
+const lockBtn = document.getElementById("lock-btn");
+const sfxBtn = document.getElementById("sfx-btn");
+
+// ---- App State ----
+const state = {
+  models: [],
+  activeModel: "arc_reactor",
+  isImageHolo: false,
+  shader: "gold",
+  backdrop: "grid",
+  explodeTarget: 0,
+  explodeCurrent: 0,
+  scaleTarget: 1.0,
+  scaleCurrent: 1.0,
+  depthPct: 55,
+  aiDepthEnabled: true,
+  invertDepth: false,
+  locked: false,
+  cameraOn: true,
+  sfxOn: true,
+  selectedPart: "",
+  hoveredMesh: null,
+  selectedMesh: null,
+  hiddenCount: 0,
+  velX: 0,
+  velY: 0.003,
+};
+
+let activeImageContext = null; // holds live refs for real-time depth updates
+let imageLoadToken = 0;
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+}
+
+// ---- Subtle Synthesized Sci-Fi SFX ----
+let audioCtx = null;
+function playBeep(freq = 680, dur = 0.07, type = "sine", gainVal = 0.045) {
+  if (!state.sfxOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.25, audioCtx.currentTime + dur);
+    gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (_) {}
+}
+
+// ---- Three.js Scene Setup ----
+const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 100);
+camera.position.set(0, 0.55, 5.2);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.enablePan = false;
+controls.minDistance = 1.6;
+controls.maxDistance = 12;
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+const keyLight = new THREE.DirectionalLight(0xfff1d0, 2.1);
+keyLight.position.set(4, 6, 5);
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.35);
+rimLight.position.set(-5, 3, -4);
+scene.add(rimLight);
+const coreLight = new THREE.PointLight(0xf5b938, 2.0, 14);
+coreLight.position.set(0, 0, 0);
+scene.add(coreLight);
+
+const backdropGroup = new THREE.Group();
+const gridHelper = new THREE.GridHelper(18, 36, 0xf5b938, 0x1e293b);
+gridHelper.position.y = -2.1;
+gridHelper.material.transparent = true;
+gridHelper.material.opacity = 0.34;
+backdropGroup.add(gridHelper);
+
+const ringMat1 = new THREE.MeshBasicMaterial({ color: 0xf5b938, side: THREE.DoubleSide, transparent: true, opacity: 0.35 });
+const floorRing1 = new THREE.Mesh(new THREE.RingGeometry(1.72, 1.76, 64), ringMat1);
+floorRing1.rotation.x = -Math.PI / 2;
+floorRing1.position.y = -2.08;
+backdropGroup.add(floorRing1);
+
+const floorRing2 = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.37, 64), ringMat1.clone());
+floorRing2.rotation.x = -Math.PI / 2;
+floorRing2.position.y = -2.08;
+backdropGroup.add(floorRing2);
+
+const starCount = 260;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPos[i * 3] = (Math.random() - 0.5) * 14;
+  starPos[i * 3 + 1] = (Math.random() - 0.5) * 9;
+  starPos[i * 3 + 2] = (Math.random() - 0.5) * 12;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ color: 0xf5b938, size: 0.035, transparent: true, opacity: 0.55 });
+const starField = new THREE.Points(starGeo, starMat);
+backdropGroup.add(starField);
+scene.add(backdropGroup);
+
+const holoPivot = new THREE.Group();
+scene.add(holoPivot);
+
+let activeModelRoot = null;
+let interactableMeshes = [];
+const raycaster = new THREE.Raycaster();
+const gltfLoader = new GLTFLoader();
+const objLoader = new OBJLoader();
+const stlLoader = new STLLoader();
+
+// ---- Built-In Procedural Models ----
+function makeMat(hex, metal = 0.75, rough = 0.25, emissive = 0x000000, eInt = 0) {
+  return new THREE.MeshStandardMaterial({
+    color: hex, metalness: metal, roughness: rough, emissive, emissiveIntensity: eInt
+  });
+}
+
+function buildArcReactor() {
+  const g = new THREE.Group();
+  const backPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.24, 0.22, 48), makeMat(0x2b3445, 0.85, 0.3));
+  backPlate.rotation.x = Math.PI / 2;
+  backPlate.position.z = -0.34;
+  backPlate.name = "Rear Titanium Chassis";
+  g.add(backPlate);
+
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.14, 24, 64), makeMat(0x94a3b8, 0.9, 0.2));
+  outerRing.name = "Outer Containment Ring";
+  g.add(outerRing);
+
+  const plasmaRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.085, 20, 64), makeMat(0x7dd3fc, 0.2, 0.15, 0x38bdf8, 1.4));
+  plasmaRing.position.z = 0.1;
+  plasmaRing.name = "Ionized Plasma Ring";
+  g.add(plasmaRing);
+
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const coil = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.26), makeMat(0xd97706, 0.88, 0.22));
+    coil.position.set(Math.cos(a) * 1.06, Math.sin(a) * 1.06, 0.05);
+    coil.rotation.z = a + Math.PI / 2;
+    coil.name = `Copper Induction Coil #${i + 1}`;
+    g.add(coil);
+  }
+
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.28, 6), makeMat(0xfef08a, 0.25, 0.12, 0xf59e0b, 1.6));
+  core.rotation.x = Math.PI / 2;
+  core.position.z = 0.22;
+  core.name = "Palladium Fusion Core";
+  g.add(core);
+
+  const frontLens = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 16, 48), makeMat(0xe2e8f0, 0.95, 0.12));
+  frontLens.position.z = 0.36;
+  frontLens.name = "Front Emitter Lens";
+  g.add(frontLens);
+
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.07), makeMat(0x64748b, 0.9, 0.25));
+    strut.position.set(Math.cos(a) * 0.68, Math.sin(a) * 0.68, 0.26);
+    strut.rotation.z = a + Math.PI / 2;
+    strut.name = `Magnetic Stabilizer Strut #${i + 1}`;
+    g.add(strut);
+  }
+  return g;
+}
+
+function buildQuantumCore() {
+  const g = new THREE.Group();
+  const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 1), makeMat(0xfde047, 0.3, 0.15, 0xf59e0b, 1.5));
+  nucleus.name = "Quantum Neural Nucleus";
+  g.add(nucleus);
+
+  const g1 = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.04, 16, 64), makeMat(0xe2e8f0, 0.9, 0.2));
+  g1.rotation.x = Math.PI / 3;
+  g1.name = "Inner Gyroscope Gimbal";
+  g.add(g1);
+
+  const g2 = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.045, 16, 64), makeMat(0xf59e0b, 0.85, 0.2));
+  g2.rotation.y = Math.PI / 3;
+  g2.name = "Mid Phase Stabilizer Ring";
+  g.add(g2);
+
+  const g3 = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.035, 16, 72), makeMat(0x38bdf8, 0.7, 0.25, 0x0284c7, 0.8));
+  g3.rotation.x = -Math.PI / 4;
+  g3.rotation.y = Math.PI / 5;
+  g3.name = "Outer Telemetry Halo";
+  g.add(g3);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), makeMat(0x475569, 0.88, 0.24));
+    petal.scale.set(0.7, 1.5, 0.45);
+    petal.position.set(Math.cos(a) * 1.18, Math.sin(a) * 0.45, Math.sin(a) * 1.18);
+    petal.lookAt(0, 0, 0);
+    petal.name = `Armor Shield Petal #${i + 1}`;
+    g.add(petal);
+  }
+  return g;
+}
+
+function buildCsTree() {
+  const g = new THREE.Group();
+  const nodes = [
+    { id: 50, pos: [0, 1.1, 0], role: "Root Node (Value: 50)" },
+    { id: 25, pos: [-0.95, 0.35, 0.25], role: "Left Subtree Root (Value: 25)" },
+    { id: 75, pos: [0.95, 0.35, -0.25], role: "Right Subtree Root (Value: 75)" },
+    { id: 12, pos: [-1.45, -0.5, 0.5], role: "Leaf Node (Value: 12)" },
+    { id: 37, pos: [-0.45, -0.5, 0.15], role: "Internal Node (Value: 37)" },
+    { id: 62, pos: [0.45, -0.5, -0.15], role: "Internal Node (Value: 62)" },
+    { id: 88, pos: [1.45, -0.5, -0.5], role: "Leaf Node (Value: 88)" },
+    { id: 31, pos: [-0.72, -1.2, 0.35], role: "Deep Leaf (Value: 31)" },
+    { id: 44, pos: [-0.18, -1.2, -0.05], role: "Deep Leaf (Value: 44)" },
+    { id: 95, pos: [1.75, -1.2, -0.65], role: "Max Value Leaf (Value: 95)" },
+  ];
+  const edges = [[0,1],[0,2],[1,3],[1,4],[2,5],[2,6],[4,7],[4,8],[6,9]];
+
+  nodes.forEach((n, idx) => {
+    const isRoot = idx === 0;
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(isRoot ? 0.24 : 0.18, 28, 28),
+      makeMat(isRoot ? 0xf59e0b : 0x38bdf8, 0.35, 0.2, isRoot ? 0xd97706 : 0x0284c7, 0.9)
+    );
+    sphere.position.set(...n.pos);
+    sphere.name = `BST ${n.role}`;
+    g.add(sphere);
+  });
+
+  edges.forEach(([aIdx, bIdx]) => {
+    const a = new THREE.Vector3(...nodes[aIdx].pos);
+    const b = new THREE.Vector3(...nodes[bIdx].pos);
+    const dir = b.clone().sub(a);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, dir.length(), 12), makeMat(0x94a3b8, 0.8, 0.25));
+    cyl.position.copy(a).addScaledVector(dir, 0.5);
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    cyl.name = `Pointer Edge (${nodes[aIdx].id} -> ${nodes[bIdx].id})`;
+    g.add(cyl);
+  });
+  return g;
+}
+
+// =====================================================================
+// 2.5D IMAGE-TO-HOLOGRAM ENGINE (Fast Relief + Depth Anything V2 AI)
+// =====================================================================
+let _depthPipe = null;
+let _depthPipePromise = null;
+let _RawImageCtor = null;
+let _depthBackend = "";
+
+async function getAiDepthPipeline() {
+  if (_depthPipe) return _depthPipe;
+  if (_depthPipePromise) return _depthPipePromise;
+
+  _depthPipePromise = (async () => {
+    aiDepthBadge.textContent = "AI DEPTH: LOADING...";
+    aiDepthBadge.classList.add("show");
+    const mod = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2");
+    _RawImageCtor = mod.RawImage;
+    try {
+      _depthPipe = await mod.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {
+        device: "webgpu",
+      });
+      _depthBackend = "WebGPU";
+    } catch (_) {
+      _depthPipe = await mod.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {
+        device: "wasm",
+      });
+      _depthBackend = "WASM";
+    }
+    return _depthPipe;
+  })();
+
+  try {
+    return await _depthPipePromise;
+  } catch (err) {
+    _depthPipePromise = null;
+    throw err;
+  }
+}
+
+function loadHtmlImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+function boxBlurFloat(src, w, h, radius) {
+  const tmp = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let sum = 0, cnt = 0;
+      const x0 = Math.max(0, x - radius), x1 = Math.min(w - 1, x + radius);
+      for (let k = x0; k <= x1; k++) { sum += src[row + k]; cnt++; }
+      tmp[row + x] = sum / cnt;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let sum = 0, cnt = 0;
+      const y0 = Math.max(0, y - radius), y1 = Math.min(h - 1, y + radius);
+      for (let k = y0; k <= y1; k++) { sum += tmp[k * w + x]; cnt++; }
+      out[y * w + x] = sum / cnt;
+    }
+  }
+  return out;
+}
+
+function computeFastDepthField(imgData, w, h) {
+  const px = imgData.data;
+  const total = w * h;
+  let transparentPixels = 0;
+  const luma = new Float32Array(total);
+  const alpha = new Float32Array(total);
+
+  for (let i = 0; i < total; i++) {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], a = px[i * 4 + 3] / 255;
+    luma[i] = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    alpha[i] = a;
+    if (a < 0.78) transparentPixels++;
+  }
+  const hasTransparency = transparentPixels / total > 0.06;
+
+  // Smooth alpha silhouette for transparent PNG logos/cutouts, or luminance + center-focus for photos
+  let field = new Float32Array(total);
+  if (hasTransparency) {
+    const softAlpha = boxBlurFloat(boxBlurFloat(alpha, w, h, 4), w, h, 3);
+    for (let i = 0; i < total; i++) {
+      field[i] = alpha[i] < 0.12 ? 0 : Math.min(1, softAlpha[i] * 0.72 + luma[i] * 0.28);
+    }
+  } else {
+    const smoothLuma = boxBlurFloat(luma, w, h, 3);
+    for (let y = 0; y < h; y++) {
+      const ny = (y / h) * 2 - 1;
+      for (let x = 0; x < w; x++) {
+        const nx = (x / w) * 2 - 1;
+        const radial = Math.max(0, 1 - Math.hypot(nx * 0.85, ny * 0.85));
+        const idx = y * w + x;
+        field[idx] = smoothLuma[idx] * 0.62 + radial * 0.38;
+      }
+    }
+  }
+
+  // Normalize to 0..1
+  let mn = 1, mx = 0;
+  for (let i = 0; i < total; i++) {
+    if (hasTransparency && alpha[i] < 0.12) continue;
+    if (field[i] < mn) mn = field[i];
+    if (field[i] > mx) mx = field[i];
+  }
+  const span = Math.max(0.001, mx - mn);
+  for (let i = 0; i < total; i++) {
+    field[i] = hasTransparency && alpha[i] < 0.12 ? 0 : (field[i] - mn) / span;
+  }
+  return { field, alpha, hasTransparency };
+}
+
+function buildForegroundSliceTexture(srcCanvas, depthField, dw, dh, threshold = 0.54) {
+  const c = document.createElement("canvas");
+  c.width = dw;
+  c.height = dh;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(srcCanvas, 0, 0, dw, dh);
+  const imgData = ctx.getImageData(0, 0, dw, dh);
+  const px = imgData.data;
+  for (let i = 0; i < dw * dh; i++) {
+    const d = depthField[i];
+    const mask = Math.max(0, Math.min(1, (d - (threshold - 0.08)) / 0.16));
+    px[i * 4 + 3] = Math.round(px[i * 4 + 3] * mask);
+  }
+  ctx.putImageData(imgData, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function sampleFieldToGrid(field, fw, fh, segX, segY) {
+  const grid = new Float32Array((segX + 1) * (segY + 1));
+  let ptr = 0;
+  for (let iy = 0; iy <= segY; iy++) {
+    const py = Math.min(fh - 1, Math.round((iy / segY) * (fh - 1)));
+    const row = py * fw;
+    for (let ix = 0; ix <= segX; ix++) {
+      const px = Math.min(fw - 1, Math.round((ix / segX) * (fw - 1)));
+      grid[ptr++] = field[row + px];
+    }
+  }
+  return grid;
+}
+
+function applyDepthDisplacement(ctx) {
+  if (!ctx) return;
+  const amp = (state.depthPct / 100) * 0.95 * (state.invertDepth ? -1 : 1);
+
+  const updateGeo = (mesh, grid, zBias = 0) => {
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const d = (grid[i] - 0.45) * amp;
+      pos.setZ(i, d + zBias);
+    }
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+  };
+
+  updateGeo(ctx.reliefMesh, ctx.gridDepth, 0);
+  updateGeo(ctx.fgMesh, ctx.gridDepth, 0.04);
+  updateGeo(ctx.wireMesh, ctx.gridWireDepth, -0.05);
+}
+
+async function loadImageAsHologram(url, fileName) {
+  const token = ++imageLoadToken;
+  const cleanName = fileName.replace(/\.[^.]+$/, "");
+  const img = await loadHtmlImage(url);
+
+  // High-res visual canvas (max 1024px)
+  const texScale = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const texW = Math.max(64, Math.round(img.width * texScale));
+  const texH = Math.max(64, Math.round(img.height * texScale));
+  const texCanvas = document.createElement("canvas");
+  texCanvas.width = texW;
+  texCanvas.height = texH;
+  texCanvas.getContext("2d").drawImage(img, 0, 0, texW, texH);
+
+  // Analysis canvas for fast & AI depth (max 384px for snappy speed)
+  const dScale = Math.min(1, 384 / Math.max(img.width, img.height));
+  const dw = Math.max(64, Math.round(img.width * dScale));
+  const dh = Math.max(64, Math.round(img.height * dScale));
+  const depthCanvas = document.createElement("canvas");
+  depthCanvas.width = dw;
+  depthCanvas.height = dh;
+  const dCtx = depthCanvas.getContext("2d");
+  dCtx.drawImage(img, 0, 0, dw, dh);
+  const fast = computeFastDepthField(dCtx.getImageData(0, 0, dw, dh), dw, dh);
+
+  const colorTex = new THREE.CanvasTexture(texCanvas);
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+  colorTex.anisotropy = 4;
+
+  const fgTex = buildForegroundSliceTexture(texCanvas, fast.field, dw, dh, 0.54);
+
+  const aspect = img.width / Math.max(1, img.height);
+  const planeW = aspect >= 1 ? 2.6 : 2.6 * aspect;
+  const planeH = aspect >= 1 ? 2.6 / aspect : 2.6;
+  const segX = aspect >= 1 ? 132 : Math.max(54, Math.round(132 * aspect));
+  const segY = aspect >= 1 ? Math.max(54, Math.round(132 / aspect)) : 132;
+  const wireSegX = Math.max(24, Math.round(segX / 3));
+  const wireSegY = Math.max(24, Math.round(segY / 3));
+
+  const group = new THREE.Group();
+
+  // Layer 1: Primary 3D Relief Surface
+  const reliefGeo = new THREE.PlaneGeometry(planeW, planeH, segX, segY);
+  const reliefMat = new THREE.MeshStandardMaterial({
+    map: colorTex, roughness: 0.36, metalness: 0.08,
+    transparent: true, alphaTest: 0.08, side: THREE.DoubleSide,
+  });
+  const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat);
+  reliefMesh.name = `${cleanName} — 3D Relief Surface`;
+  reliefMesh.userData.isImageLayer = true;
+  reliefMesh.userData.imageMap = colorTex;
+  reliefMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, 0.2);
+  group.add(reliefMesh);
+
+  // Layer 2: Foreground Depth Subject Slice
+  const fgGeo = new THREE.PlaneGeometry(planeW, planeH, segX, segY);
+  const fgMat = new THREE.MeshStandardMaterial({
+    map: fgTex, roughness: 0.25, metalness: 0.15,
+    transparent: true, alphaTest: 0.06, opacity: 0.92, side: THREE.DoubleSide,
+  });
+  const fgMesh = new THREE.Mesh(fgGeo, fgMat);
+  fgMesh.name = `${cleanName} — Foreground Subject Layer`;
+  fgMesh.userData.isImageLayer = true;
+  fgMesh.userData.isFgSlice = true;
+  fgMesh.userData.imageMap = fgTex;
+  fgMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, 1.15);
+  group.add(fgMesh);
+
+  // Layer 3: Topographic Wireframe Scan
+  const wireGeo = new THREE.PlaneGeometry(planeW, planeH, wireSegX, wireSegY);
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0xf5b938, wireframe: true, transparent: true, opacity: 0.24,
+  });
+  const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+  wireMesh.name = `${cleanName} — Depth Topography Matrix`;
+  wireMesh.userData.isTopoWire = true;
+  wireMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, -0.45);
+  group.add(wireMesh);
+
+  // Layer 4: Holographic Projector Back Frame
+  const frameGeo = new THREE.RingGeometry(
+    Math.hypot(planeW, planeH) * 0.49,
+    Math.hypot(planeW, planeH) * 0.515,
+    4
+  );
+  frameGeo.rotateZ(Math.PI / 4);
+  frameGeo.scale(planeW / Math.max(planeW, planeH) * 1.06, planeH / Math.max(planeW, planeH) * 1.06, 1);
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xf5b938, emissive: 0xb45309, emissiveIntensity: 0.8,
+    metalness: 0.7, roughness: 0.25, side: THREE.DoubleSide, transparent: true, opacity: 0.72,
+  });
+  const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+  frameMesh.position.z = -0.28;
+  frameMesh.name = `${cleanName} — Holographic Frame`;
+  frameMesh.userData.customExplodeVec = new THREE.Vector3(0, 0, -1.05);
+  group.add(frameMesh);
+
+  const imgCtx = {
+    token,
+    texCanvas,
+    depthCanvas,
+    dw,
+    dh,
+    segX,
+    segY,
+    wireSegX,
+    wireSegY,
+    hasTransparency: fast.hasTransparency,
+    alpha: fast.alpha,
+    reliefMesh,
+    fgMesh,
+    wireMesh,
+    gridDepth: sampleFieldToGrid(fast.field, dw, dh, segX, segY),
+    gridWireDepth: sampleFieldToGrid(fast.field, dw, dh, wireSegX, wireSegY),
+    aiDone: false,
+  };
+
+  applyDepthDisplacement(imgCtx);
+  state.activeModel = fileName;
+  state.isImageHolo = true;
+  activeImageContext = imgCtx;
+  depthPanel.classList.add("show");
+
+  attachModel(group, cleanName);
+  holoPivot.rotation.set(0.08, -0.22, 0);
+  state.velY = 0.0018;
+  playBeep(860, 0.08);
+  showToast(`2.5D Hologram Ready: ${fileName}`);
+
+  if (state.aiDepthEnabled) {
+    runAiDepthUpgrade(imgCtx);
+  } else {
+    aiDepthBadge.textContent = "FAST 2.5D RELIEF";
+    aiDepthBadge.classList.add("show");
+  }
+}
+
+async function runAiDepthUpgrade(imgCtx) {
+  if (!imgCtx || imgCtx.aiDone) return;
+  try {
+    const estimator = await getAiDepthPipeline();
+    if (imgCtx.token !== imageLoadToken) return;
+
+    aiDepthBadge.textContent = `AI DEPTH (${_depthBackend}): SCANNING...`;
+    aiDepthBadge.classList.add("show");
+
+    const raw = _RawImageCtor.fromCanvas(imgCtx.depthCanvas);
+    const result = await estimator(raw);
+    if (imgCtx.token !== imageLoadToken) return;
+
+    const depthOut = result.depth;
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = imgCtx.dw;
+    outCanvas.height = imgCtx.dh;
+    const oCtx = outCanvas.getContext("2d");
+
+    if (depthOut && typeof depthOut.toCanvas === "function") {
+      oCtx.drawImage(depthOut.toCanvas(), 0, 0, imgCtx.dw, imgCtx.dh);
+    } else if (depthOut && depthOut.data) {
+      const tmp = document.createElement("canvas");
+      tmp.width = depthOut.width;
+      tmp.height = depthOut.height;
+      const tCtx = tmp.getContext("2d");
+      const id = tCtx.createImageData(depthOut.width, depthOut.height);
+      const ch = Math.max(1, Math.round(depthOut.data.length / (depthOut.width * depthOut.height)));
+      for (let i = 0; i < depthOut.width * depthOut.height; i++) {
+        const v = depthOut.data[i * ch];
+        id.data[i * 4] = v; id.data[i * 4 + 1] = v; id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255;
+      }
+      tCtx.putImageData(id, 0, 0);
+      oCtx.drawImage(tmp, 0, 0, imgCtx.dw, imgCtx.dh);
+    }
+
+    const dPx = oCtx.getImageData(0, 0, imgCtx.dw, imgCtx.dh).data;
+    const total = imgCtx.dw * imgCtx.dh;
+    const rawField = new Float32Array(total);
+    for (let i = 0; i < total; i++) {
+      const val = dPx[i * 4] / 255;
+      rawField[i] = imgCtx.hasTransparency && imgCtx.alpha[i] < 0.12 ? 0 : val;
+    }
+    const aiField = boxBlurFloat(rawField, imgCtx.dw, imgCtx.dh, 1);
+
+    imgCtx.gridDepth = sampleFieldToGrid(aiField, imgCtx.dw, imgCtx.dh, imgCtx.segX, imgCtx.segY);
+    imgCtx.gridWireDepth = sampleFieldToGrid(aiField, imgCtx.dw, imgCtx.dh, imgCtx.wireSegX, imgCtx.wireSegY);
+    applyDepthDisplacement(imgCtx);
+
+    // Refresh foreground cutout using true AI depth map
+    const oldFgTex = imgCtx.fgMesh.userData.imageMap;
+    const newFgTex = buildForegroundSliceTexture(imgCtx.texCanvas, aiField, imgCtx.dw, imgCtx.dh, 0.54);
+    imgCtx.fgMesh.userData.imageMap = newFgTex;
+    if (imgCtx.fgMesh.userData.origMaterial) {
+      imgCtx.fgMesh.userData.origMaterial.map = newFgTex;
+      imgCtx.fgMesh.userData.origMaterial.needsUpdate = true;
+    }
+    if (oldFgTex && oldFgTex.dispose) oldFgTex.dispose();
+    applyShader(state.shader, false);
+
+    imgCtx.aiDone = true;
+    aiDepthBadge.textContent = `AI DEPTH: READY (${_depthBackend})`;
+    playBeep(1040, 0.08);
+    showToast(`Neural AI Depth Applied (${_depthBackend})`);
+  } catch (err) {
+    console.warn("AI Depth fallback to fast relief:", err);
+    if (imgCtx.token === imageLoadToken) {
+      aiDepthBadge.textContent = "FAST 2.5D RELIEF";
+      aiDepthBadge.classList.add("show");
+    }
+  }
+}
+
+// ---- Model Normalization, Auto-Explode Vectors & Shader Engine ----
+function disposeCurrentModel() {
+  if (!activeModelRoot) return;
+  holoPivot.remove(activeModelRoot);
+  activeModelRoot.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (!m) return;
+        if (m.map && m.map.dispose) m.map.dispose();
+        if (m.emissiveMap && m.emissiveMap !== m.map && m.emissiveMap.dispose) m.emissiveMap.dispose();
+        if (m.dispose) m.dispose();
+      });
+    }
+    if (obj.userData && obj.userData.origMaterial && obj.userData.origMaterial !== obj.material) {
+      const om = obj.userData.origMaterial;
+      if (om.dispose) om.dispose();
+    }
+  });
+  activeModelRoot = null;
+  interactableMeshes = [];
+  state.hoveredMesh = null;
+  state.selectedMesh = null;
+  state.selectedPart = "";
+  state.hiddenCount = 0;
+}
+
+function attachModel(root, label) {
+  disposeCurrentModel();
+  activeModelRoot = root;
+
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+  const normScale = 2.6 / maxDim;
+  root.scale.multiplyScalar(normScale);
+  root.position.sub(center.multiplyScalar(normScale));
+
+  holoPivot.add(root);
+  holoPivot.updateMatrixWorld(true);
+
+  const rootWorldCenter = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
+  let unnamedIdx = 1;
+
+  root.traverse((obj) => {
+    if (!obj.isMesh || obj.userData.isHoloEdge) return;
+    if (!obj.name || !obj.name.trim()) obj.name = `${label} Part #${unnamedIdx++}`;
+
+    obj.userData.origMaterial = obj.material;
+    obj.userData.basePos = obj.position.clone();
+
+    if (obj.userData.customExplodeVec) {
+      obj.userData.explodeVec = obj.userData.customExplodeVec.clone();
+    } else {
+      const mBox = new THREE.Box3().setFromObject(obj);
+      const mCenter = mBox.getCenter(new THREE.Vector3());
+      const worldDir = mCenter.clone().sub(rootWorldCenter);
+      if (worldDir.lengthSq() < 0.0005) {
+        const ang = unnamedIdx * 1.618;
+        worldDir.set(Math.cos(ang), (unnamedIdx % 3 - 1) * 0.4, Math.sin(ang));
+      }
+      worldDir.normalize();
+
+      const parent = obj.parent || root;
+      const pOrigin = obj.getWorldPosition(new THREE.Vector3());
+      const pTarget = pOrigin.clone().addScaledVector(worldDir, 1.35);
+      const localOrigin = parent.worldToLocal(pOrigin.clone());
+      const localTarget = parent.worldToLocal(pTarget.clone());
+      obj.userData.explodeVec = localTarget.sub(localOrigin);
+    }
+
+    interactableMeshes.push(obj);
+  });
+
+  applyShader(state.shader, false);
+  setExplode(state.explodeTarget * 100, false);
+  updatePartInspector("");
+  renderModelButtons();
+  pushTelemetry();
+}
+
+function applyShader(mode, notify = true) {
+  state.shader = mode;
+  document.body.classList.remove("theme-doom", "theme-wireframe");
+  if (mode === "doom") document.body.classList.add("theme-doom");
+  else if (mode === "wireframe") document.body.classList.add("theme-wireframe");
+
+  const themeHex = mode === "doom" ? 0x10b981 : (mode === "wireframe" ? 0x38bdf8 : 0xf5b938);
+  coreLight.color.setHex(themeHex);
+  ringMat1.color.setHex(themeHex);
+  floorRing2.material.color.setHex(themeHex);
+  starMat.color.setHex(themeHex);
+
+  document.querySelectorAll(".shader-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.shader === mode);
+  });
+
+  for (const mesh of interactableMeshes) {
+    const oldEdge = mesh.children.find((c) => c.userData.isHoloEdge);
+    if (oldEdge) {
+      mesh.remove(oldEdge);
+      oldEdge.geometry.dispose();
+      oldEdge.material.dispose();
+    }
+
+    // Specialized shading for 2.5D image hologram layers so the image always stays sharp & recognizable
+    if (mesh.userData.isTopoWire) {
+      mesh.material = new THREE.MeshBasicMaterial({
+        color: themeHex,
+        wireframe: true,
+        transparent: true,
+        opacity: mode === "wireframe" ? 0.65 : (mode === "solid" ? 0.12 : 0.28),
+      });
+      continue;
+    }
+
+    if (mesh.userData.isImageLayer) {
+      const tex = mesh.userData.imageMap;
+      if (mode === "solid") {
+        mesh.material = new THREE.MeshStandardMaterial({
+          map: tex, roughness: 0.34, metalness: 0.08,
+          transparent: true, alphaTest: 0.06, side: THREE.DoubleSide,
+        });
+      } else if (mode === "wireframe") {
+        mesh.material = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65,
+          wireframe: true, transparent: true, opacity: 0.85,
+        });
+      } else {
+        const isDoom = mode === "doom";
+        mesh.material = new THREE.MeshStandardMaterial({
+          color: isDoom ? 0x6ee7b7 : 0xfde68a,
+          map: tex,
+          emissive: isDoom ? 0x059669 : 0xd97706,
+          emissiveMap: tex,
+          emissiveIntensity: 0.85,
+          roughness: 0.25, metalness: 0.12,
+          transparent: true, alphaTest: 0.06, opacity: 0.92,
+          side: THREE.DoubleSide,
+        });
+      }
+      continue;
+    }
+
+    // Standard 3D mesh shading
+    if (mode === "solid") {
+      mesh.material = mesh.userData.origMaterial;
+    } else if (mode === "wireframe") {
+      mesh.material = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55,
+        wireframe: true, transparent: true, opacity: 0.85,
+      });
+    } else {
+      const isDoom = mode === "doom";
+      mesh.material = new THREE.MeshStandardMaterial({
+        color: isDoom ? 0x10b981 : 0xf5b938,
+        emissive: isDoom ? 0x047857 : 0xb45309,
+        emissiveIntensity: 0.65,
+        metalness: 0.2, roughness: 0.25,
+        transparent: true, opacity: 0.38,
+        depthWrite: false, side: THREE.DoubleSide,
+      });
+      try {
+        const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, 24);
+        const edgesMat = new THREE.LineBasicMaterial({
+          color: isDoom ? 0x6ee7b7 : 0xfde68a,
+          transparent: true, opacity: 0.72,
+        });
+        const lines = new THREE.LineSegments(edgesGeo, edgesMat);
+        lines.userData.isHoloEdge = true;
+        mesh.add(lines);
+      } catch (_) {}
+    }
+  }
+  if (notify) {
+    playBeep(760, 0.06);
+    showToast(`Shader: ${mode.toUpperCase()}`);
+    pushTelemetry();
+  }
+}
+
+function setExplode(pct, fromSlider = false) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  state.explodeTarget = clamped / 100;
+  explodeValEl.textContent = `${clamped}%`;
+  if (!fromSlider) explodeSlider.value = String(clamped);
+}
+
+function setScalePct(pct, fromSlider = false) {
+  const clamped = Math.max(35, Math.min(260, Math.round(pct)));
+  state.scaleTarget = clamped / 100;
+  scaleValEl.textContent = `${clamped}%`;
+  if (!fromSlider) scaleSlider.value = String(clamped);
+}
+
+function setDepthPct(pct, fromSlider = false) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  state.depthPct = clamped;
+  depthValEl.textContent = `${clamped}%`;
+  if (!fromSlider) depthSlider.value = String(clamped);
+  if (activeImageContext) applyDepthDisplacement(activeImageContext);
+}
+
+function setBackdrop(mode, notify = true) {
+  state.backdrop = mode === "ar" ? "ar" : "grid";
+  const isAr = state.backdrop === "ar";
+  backdropGroup.visible = !isAr;
+  webcamEl.classList.toggle("ar-on", isAr);
+  arVignette.classList.toggle("ar-on", isAr);
+  pipWrap.classList.toggle("show", !isAr && state.cameraOn);
+  backdropBtn.textContent = isAr ? "Backdrop: Live AR" : "Backdrop: Stark Grid";
+  backdropBtn.classList.toggle("active", isAr);
+  if (isAr && !state.cameraOn) toggleCamera(true);
+  if (notify) {
+    playBeep(620, 0.06);
+    showToast(isAr ? "Live AR Webcam Active" : "Deep-Space Stark Grid Active");
+    pushTelemetry();
+  }
+}
+
+function setLocked(val, notify = true) {
+  state.locked = Boolean(val);
+  lockBadge.textContent = state.locked ? "POSE LOCKED" : "UNLOCKED";
+  lockBadge.className = "badge " + (state.locked ? "locked" : "");
+  lockBtn.classList.toggle("active", state.locked);
+  lockBtn.textContent = state.locked ? "Unlock Pose" : "Lock Pose";
+  if (state.locked) { state.velX = 0; state.velY = 0; }
+  if (notify) {
+    playBeep(state.locked ? 420 : 840, 0.08);
+    showToast(state.locked ? "Hologram Pose Locked" : "Hologram Unlocked");
+    pushTelemetry();
+  }
+}
+
+function resetView() {
+  setLocked(false, false);
+  setExplode(0);
+  setScalePct(100);
+  holoPivot.rotation.set(0, 0, 0);
+  state.velX = 0;
+  state.velY = 0.003;
+  camera.position.set(0, 0.55, 5.2);
+  controls.target.set(0, 0, 0);
+  controls.update();
+  showAllParts();
+  playBeep(700, 0.07);
+  showToast("Hologram Reset");
+  pushTelemetry();
+}
+
+function highlightMesh(mesh) {
+  if (state.hoveredMesh && state.hoveredMesh !== mesh) {
+    const prev = state.hoveredMesh;
+    if (prev.material && prev.material.emissiveIntensity !== undefined && prev.userData._savedEmissive !== undefined) {
+      prev.material.emissiveIntensity = prev.userData._savedEmissive;
+    }
+  }
+  state.hoveredMesh = mesh;
+  if (mesh && mesh.material && mesh.material.emissiveIntensity !== undefined) {
+    if (mesh.userData._savedEmissive === undefined) {
+      mesh.userData._savedEmissive = mesh.material.emissiveIntensity;
+    }
+    mesh.material.emissiveIntensity = 1.85;
+  }
+}
+
+function updatePartInspector(name, mesh = null) {
+  state.selectedPart = name || "";
+  if (mesh) state.selectedMesh = mesh;
+  if (!name) {
+    partNameEl.textContent = "None — Point or Click";
+    partMetaEl.textContent = `Model: ${state.activeModel} | ${interactableMeshes.length} layers/parts (${state.hiddenCount} hidden)`;
+  } else {
+    partNameEl.textContent = name;
+    partMetaEl.textContent = `Selected on '${state.activeModel}'. Say "What part is this?" or "Hide this part."`;
+  }
+}
+
+function hidePart(targetName = "") {
+  let target = state.selectedMesh || state.hoveredMesh;
+  if (targetName) {
+    const q = targetName.toLowerCase();
+    target = interactableMeshes.find((m) => m.name.toLowerCase().includes(q)) || target;
+  }
+  if (!target) { showToast("Point at or click a part first"); return; }
+  target.visible = false;
+  state.hiddenCount = interactableMeshes.filter((m) => !m.visible).length;
+  playBeep(360, 0.08);
+  showToast(`Hidden: ${target.name}`);
+  updatePartInspector("", null);
+  pushTelemetry();
+}
+
+function showAllParts() {
+  for (const m of interactableMeshes) m.visible = true;
+  state.hiddenCount = 0;
+  updatePartInspector(state.selectedPart);
+  pushTelemetry();
+}
+
+// ---- Model Loading (Procedural, 3D Files, or 2D Images) ----
+function clearImageMode() {
+  imageLoadToken++;
+  state.isImageHolo = false;
+  activeImageContext = null;
+  depthPanel.classList.remove("show");
+  aiDepthBadge.classList.remove("show");
+}
+
+async function loadModelById(idOrName) {
+  const key = String(idOrName || "arc_reactor").trim();
+  const low = key.toLowerCase();
+  state.activeModel = key;
+
+  if (low === "arc_reactor" || low.includes("reactor")) {
+    clearImageMode();
+    state.activeModel = "arc_reactor";
+    attachModel(buildArcReactor(), "Arc Reactor");
+    showToast("Loaded: Mark VII Arc Reactor");
+    return;
+  }
+  if (low === "orbital_core" || low.includes("quantum") || low.includes("core")) {
+    clearImageMode();
+    state.activeModel = "orbital_core";
+    attachModel(buildQuantumCore(), "Quantum Core");
+    showToast("Loaded: Jarvis Quantum Core");
+    return;
+  }
+  if (low === "cs_tree" || low.includes("tree") || low.includes("bst") || low.includes("graph")) {
+    clearImageMode();
+    state.activeModel = "cs_tree";
+    attachModel(buildCsTree(), "BST");
+    showToast("Loaded: 3D Binary Search Tree");
+    return;
+  }
+
+  const match = state.models.find(
+    (m) => m.id.toLowerCase() === low || m.label.toLowerCase().includes(low)
+  );
+  const fileName = match ? match.id : key;
+  const url = `/models/${encodeURIComponent(fileName)}`;
+  showToast(`Loading ${fileName}...`);
+  await loadExternalUrl(url, fileName);
+}
+
+async function loadExternalUrl(url, fileName) {
+  const ext = fileName.split(".").pop().toLowerCase();
+  try {
+    if (IMAGE_EXTS.has(ext)) {
+      await loadImageAsHologram(url, fileName);
+      return;
+    }
+    clearImageMode();
+    if (ext === "glb" || ext === "gltf") {
+      const gltf = await gltfLoader.loadAsync(url);
+      state.activeModel = fileName;
+      attachModel(gltf.scene, fileName.replace(/\.[^.]+$/, ""));
+    } else if (ext === "obj") {
+      const obj = await objLoader.loadAsync(url);
+      state.activeModel = fileName;
+      attachModel(obj, fileName.replace(/\.[^.]+$/, ""));
+    } else if (ext === "stl") {
+      const geo = await stlLoader.loadAsync(url);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, makeMat(0x94a3b8, 0.75, 0.3));
+      mesh.name = fileName.replace(/\.[^.]+$/, "");
+      const g = new THREE.Group();
+      g.add(mesh);
+      state.activeModel = fileName;
+      attachModel(g, mesh.name);
+    } else {
+      showToast(`Unsupported format: .${ext}`);
+      return;
+    }
+    playBeep(880, 0.08);
+    showToast(`Loaded: ${fileName}`);
+  } catch (err) {
+    console.error(err);
+    showToast(`Failed to load ${fileName}`);
+  }
+}
+
+async function handleFileDrop(file) {
+  if (!file) return;
+  const blobUrl = URL.createObjectURL(file);
+  await loadExternalUrl(blobUrl, file.name);
+  try {
+    const buf = await file.arrayBuffer();
+    await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: buf,
+    });
+    await refreshModelsList();
+  } catch (_) {}
+}
+
+async function refreshModelsList() {
+  try {
+    const res = await fetch("/api/models");
+    const data = await res.json();
+    state.models = data.models || [];
+    renderModelButtons();
+  } catch (_) {}
+}
+
+function renderModelButtons() {
+  modelListEl.innerHTML = "";
+  for (const m of state.models) {
+    const btn = document.createElement("button");
+    btn.textContent = m.label;
+    btn.className = m.id === state.activeModel ? "active" : "";
+    btn.addEventListener("click", () => {
+      playBeep(680, 0.05);
+      loadModelById(m.id);
+    });
+    modelListEl.appendChild(btn);
+  }
+}
+
+function cycleModel(delta) {
+  if (!state.models.length) return;
+  const idx = state.models.findIndex((m) => m.id === state.activeModel);
+  const next = (idx + delta + state.models.length) % state.models.length;
+  playBeep(delta > 0 ? 820 : 540, 0.07);
+  loadModelById(state.models[next].id);
+}
+
+// ---- Mouse Click Raycast Inspector ----
+renderer.domElement.addEventListener("click", (e) => {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(interactableMeshes.filter((m) => m.visible), false);
+  if (hits.length) {
+    const hit = hits[0].object;
+    highlightMesh(hit);
+    updatePartInspector(hit.name, hit);
+    playBeep(920, 0.05);
+    pushTelemetry();
+  }
+});
+
+// ---- MediaPipe Bare-Hand Tracking Engine ----
+let handLandmarker = null;
+let mediaStream = null;
+let lastVideoTime = -1;
+let lastDetectTs = 0;
+
+let prevPinchPos = null;
+let prevTwoHandDist = null;
+let fistStartTs = 0;
+let fistTriggered = false;
+let swipeHistory = [];
+let lastSwipeTs = 0;
+let smoothedPointer = { x: 0.5, y: 0.5 };
+let lastTelemetryTs = 0;
+
+function dist2D(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function isFingerExtended(lm, tipIdx, pipIdx) {
+  return dist2D(lm[tipIdx], lm[0]) > dist2D(lm[pipIdx], lm[0]) * 1.12;
+}
+
+function classifyHand(lm) {
+  const palmSize = Math.max(dist2D(lm[0], lm[9]), 0.05);
+  const pinchDist = dist2D(lm[4], lm[8]) / palmSize;
+  const indexExt = isFingerExtended(lm, 8, 6);
+  const middleExt = isFingerExtended(lm, 12, 10);
+  const ringExt = isFingerExtended(lm, 16, 14);
+  const pinkyExt = isFingerExtended(lm, 20, 18);
+
+  const isPinch = pinchDist < 0.34;
+  const isFist = !indexExt && !middleExt && !ringExt && !pinkyExt;
+  const isPoint = indexExt && !middleExt && !ringExt && !pinkyExt && !isPinch;
+  const isOpen = indexExt && middleExt && ringExt && pinkyExt && !isPinch;
+  return { isPinch, isFist, isPoint, isOpen };
+}
+
+function drawHandsOverlay(allHands, pointerScreen) {
+  if (handCanvas.width !== window.innerWidth || handCanvas.height !== window.innerHeight) {
+    handCanvas.width = window.innerWidth;
+    handCanvas.height = window.innerHeight;
+  }
+  handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+  if (!allHands || !allHands.length) return;
+
+  const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#f5b938";
+  const w = handCanvas.width, h = handCanvas.height;
+
+  for (const lm of allHands) {
+    handCtx.strokeStyle = accent;
+    handCtx.lineWidth = 2;
+    handCtx.globalAlpha = 0.65;
+    handCtx.beginPath();
+    for (const [a, b] of HAND_CONNECTIONS) {
+      handCtx.moveTo((1 - lm[a].x) * w, lm[a].y * h);
+      handCtx.lineTo((1 - lm[b].x) * w, lm[b].y * h);
+    }
+    handCtx.stroke();
+
+    handCtx.globalAlpha = 0.95;
+    for (let i = 0; i < lm.length; i++) {
+      const px = (1 - lm[i].x) * w, py = lm[i].y * h;
+      handCtx.beginPath();
+      handCtx.arc(px, py, (i === 4 || i === 8) ? 5 : 2.8, 0, Math.PI * 2);
+      handCtx.fillStyle = (i === 4 || i === 8) ? "#ffffff" : accent;
+      handCtx.fill();
+    }
+  }
+
+  if (pointerScreen) {
+    handCtx.globalAlpha = 0.95;
+    handCtx.strokeStyle = accent;
+    handCtx.lineWidth = 2;
+    handCtx.beginPath();
+    handCtx.arc(pointerScreen.x, pointerScreen.y, 14, 0, Math.PI * 2);
+    handCtx.stroke();
+    handCtx.beginPath();
+    handCtx.arc(pointerScreen.x, pointerScreen.y, 3.5, 0, Math.PI * 2);
+    handCtx.fillStyle = "#fff";
+    handCtx.fill();
+  }
+  handCtx.globalAlpha = 1;
+}
+
+function processHands(allHands) {
+  const now = performance.now();
+  let label = "IDLE";
+  let pointerScreen = null;
+  pointerTag.style.display = "none";
+
+  if (!allHands || allHands.length === 0) {
+    prevPinchPos = null;
+    prevTwoHandDist = null;
+    fistStartTs = 0;
+    fistTriggered = false;
+    swipeHistory = [];
+    gestureBadge.textContent = state.cameraOn ? "HANDS: READY" : "HANDS: OFF";
+    drawHandsOverlay([], null);
+    return;
+  }
+
+  if (allHands.length >= 2) {
+    prevPinchPos = null;
+    fistStartTs = 0;
+    const h1 = classifyHand(allHands[0]);
+    const h2 = classifyHand(allHands[1]);
+    const p1 = { x: 1 - allHands[0][9].x, y: allHands[0][9].y };
+    const p2 = { x: 1 - allHands[1][9].x, y: allHands[1][9].y };
+    const handDist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+
+    if (h1.isPinch && h2.isPinch) {
+      label = "2-HAND ZOOM";
+      if (prevTwoHandDist !== null) {
+        setScalePct(state.scaleTarget * 100 + (handDist - prevTwoHandDist) * 260);
+      }
+      prevTwoHandDist = handDist;
+    } else if (h1.isOpen && h2.isOpen && !state.locked) {
+      label = "EXPLODED VIEW";
+      setExplode(((handDist - 0.16) / 0.48) * 100);
+      prevTwoHandDist = null;
+    } else {
+      prevTwoHandDist = null;
+      label = "2 HANDS DETECTED";
+    }
+    gestureBadge.textContent = `GESTURE: ${label}`;
+    drawHandsOverlay(allHands, null);
+    return;
+  }
+
+  prevTwoHandDist = null;
+  const lm = allHands[0];
+  const g = classifyHand(lm);
+  const mx = 1 - lm[8].x, my = lm[8].y;
+
+  if (g.isFist) {
+    prevPinchPos = null;
+    label = "FIST (HOLD TO LOCK)";
+    if (!fistStartTs) fistStartTs = now;
+    if (!fistTriggered && now - fistStartTs > 550) {
+      fistTriggered = true;
+      setLocked(!state.locked);
+    }
+  } else {
+    fistStartTs = 0;
+    fistTriggered = false;
+
+    if (g.isPinch && !state.locked) {
+      label = "PINCH SPIN";
+      const cx = 1 - (lm[4].x + lm[8].x) * 0.5;
+      const cy = (lm[4].y + lm[8].y) * 0.5;
+      if (prevPinchPos) {
+        const dx = cx - prevPinchPos.x, dy = cy - prevPinchPos.y;
+        holoPivot.rotation.y += dx * 5.2;
+        holoPivot.rotation.x = Math.max(-1.35, Math.min(1.35, holoPivot.rotation.x + dy * 4.2));
+        state.velY = dx * 0.42;
+        state.velX = dy * 0.32;
+      }
+      prevPinchPos = { x: cx, y: cy };
+    } else {
+      prevPinchPos = null;
+
+      if (g.isPoint) {
+        label = "LASER INSPECT";
+        smoothedPointer.x += (mx - smoothedPointer.x) * 0.35;
+        smoothedPointer.y += (my - smoothedPointer.y) * 0.35;
+        pointerScreen = { x: smoothedPointer.x * window.innerWidth, y: smoothedPointer.y * window.innerHeight };
+        const ndc = new THREE.Vector2(smoothedPointer.x * 2 - 1, -(smoothedPointer.y * 2 - 1));
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObjects(interactableMeshes.filter((m) => m.visible), false);
+        if (hits.length) {
+          const hit = hits[0].object;
+          if (state.hoveredMesh !== hit) {
+            highlightMesh(hit);
+            updatePartInspector(hit.name, hit);
+            playBeep(960, 0.035, "sine", 0.025);
+            if (now - lastTelemetryTs > 350) {
+              lastTelemetryTs = now;
+              pushTelemetry();
+            }
+          }
+          pointerTag.textContent = hit.name;
+          pointerTag.style.left = `${pointerScreen.x}px`;
+          pointerTag.style.top = `${pointerScreen.y}px`;
+          pointerTag.style.display = "block";
+        } else {
+          highlightMesh(null);
+        }
+      } else if (g.isOpen) {
+        label = "OPEN PALM";
+        const wx = 1 - lm[9].x;
+        swipeHistory.push({ x: wx, t: now });
+        swipeHistory = swipeHistory.filter((p) => now - p.t < 260);
+        if (swipeHistory.length >= 4 && now - lastSwipeTs > 1200) {
+          const dx = swipeHistory[swipeHistory.length - 1].x - swipeHistory[0].x;
+          if (Math.abs(dx) > 0.28) {
+            lastSwipeTs = now;
+            swipeHistory = [];
+            cycleModel(dx > 0 ? 1 : -1);
+          }
+        }
+      }
+    }
+  }
+
+  gestureBadge.textContent = `GESTURE: ${label}`;
+  drawHandsOverlay(allHands, pointerScreen);
+}
+
+async function initHandLandmarker() {
+  if (handLandmarker) return handLandmarker;
+  gestureBadge.textContent = "HANDS: LOADING AI...";
+  const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs");
+  const { FilesetResolver, HandLandmarker } = visionMod;
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm"
+  );
+  const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
+  try {
+    handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+      runningMode: "VIDEO", numHands: 2,
+      minHandDetectionConfidence: 0.55, minTrackingConfidence: 0.5,
+    });
+  } catch (_) {
+    handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+      runningMode: "VIDEO", numHands: 2,
+      minHandDetectionConfidence: 0.55, minTrackingConfidence: 0.5,
+    });
+  }
+  return handLandmarker;
+}
+
+async function toggleCamera(enable) {
+  state.cameraOn = Boolean(enable);
+  camBtn.textContent = state.cameraOn ? "Hands Cam: ON" : "Hands Cam: OFF";
+  camBtn.classList.toggle("active", state.cameraOn);
+
+  if (!state.cameraOn) {
+    if (mediaStream) { mediaStream.getTracks().forEach((t) => t.stop()); mediaStream = null; }
+    webcamEl.srcObject = null;
+    pipVideo.srcObject = null;
+    pipWrap.classList.remove("show");
+    handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+    gestureBadge.textContent = "HANDS: OFF (MOUSE MODE)";
+    return;
+  }
+
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: "user" },
+      audio: false,
+    });
+    webcamEl.srcObject = mediaStream;
+    pipVideo.srcObject = mediaStream;
+    await webcamEl.play();
+    pipVideo.play().catch(() => {});
+    pipWrap.classList.toggle("show", state.backdrop === "grid");
+    await initHandLandmarker();
+    gestureBadge.textContent = "HANDS: READY";
+    showToast("Bare-Hand Tracking Online");
+  } catch (err) {
+    console.error("Camera/MediaPipe error:", err);
+    state.cameraOn = false;
+    camBtn.textContent = "Hands Cam: OFF";
+    camBtn.classList.remove("active");
+    gestureBadge.textContent = "MOUSE MODE (NO CAM)";
+    showToast("Camera unavailable — using mouse controls");
+  }
+}
+
+// ---- Python Bridge (SSE + Telemetry) ----
+function pushTelemetry() {
+  fetch("/api/telemetry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      active_model: state.activeModel,
+      shader: state.shader,
+      backdrop: state.backdrop,
+      explode_pct: Math.round(state.explodeTarget * 100),
+      scale_pct: Math.round(state.scaleTarget * 100),
+      depth_pct: state.depthPct,
+      locked: state.locked,
+      selected_part: state.selectedPart,
+      part_count: interactableMeshes.length,
+      hidden_count: state.hiddenCount,
+    }),
+  }).catch(() => {});
+}
+
+function connectSSE() {
+  const es = new EventSource("/api/stream");
+  es.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "cmd") {
+      const { action, target, value } = msg;
+      if (action === "load" && target) loadModelById(target);
+      else if (action === "explode") setExplode(Number(value));
+      else if (action === "scale") setScalePct(Number(value));
+      else if (action === "depth") setDepthPct(Number(value));
+      else if (action === "shader" && target) applyShader(target);
+      else if (action === "backdrop" && target) setBackdrop(target);
+      else if (action === "lock") setLocked(target ? target === "on" : !state.locked);
+      else if (action === "reset") resetView();
+      else if (action === "hide_part") hidePart(target || "");
+      else if (action === "show_all") { showAllParts(); showToast("All Parts Restored"); }
+      else if (action === "next_model") cycleModel(1);
+      else if (action === "prev_model") cycleModel(-1);
+      else if (action === "camera") toggleCamera(target !== "off");
+      else if (action === "close") window.close();
+    } else if (msg.type === "models_updated") {
+      refreshModelsList();
+    }
+  };
+  es.onerror = () => { es.close(); setTimeout(connectSSE, 1500); };
+}
+
+// ---- UI Event Wiring ----
+document.querySelectorAll(".shader-btn").forEach((b) => {
+  b.addEventListener("click", () => applyShader(b.dataset.shader));
+});
+explodeSlider.addEventListener("input", (e) => setExplode(Number(e.target.value), true));
+scaleSlider.addEventListener("input", (e) => setScalePct(Number(e.target.value), true));
+depthSlider.addEventListener("input", (e) => setDepthPct(Number(e.target.value), true));
+
+aiDepthBtn.addEventListener("click", () => {
+  state.aiDepthEnabled = !state.aiDepthEnabled;
+  aiDepthBtn.textContent = state.aiDepthEnabled ? "AI Depth: ON" : "AI Depth: OFF";
+  aiDepthBtn.classList.toggle("active", state.aiDepthEnabled);
+  if (state.aiDepthEnabled && activeImageContext && !activeImageContext.aiDone) {
+    runAiDepthUpgrade(activeImageContext);
+  }
+});
+invertDepthBtn.addEventListener("click", () => {
+  state.invertDepth = !state.invertDepth;
+  invertDepthBtn.classList.toggle("active", state.invertDepth);
+  if (activeImageContext) applyDepthDisplacement(activeImageContext);
+  playBeep(640, 0.05);
+});
+
+camBtn.addEventListener("click", () => toggleCamera(!state.cameraOn));
+backdropBtn.addEventListener("click", () => setBackdrop(state.backdrop === "grid" ? "ar" : "grid"));
+lockBtn.addEventListener("click", () => setLocked(!state.locked));
+document.getElementById("reset-btn").addEventListener("click", resetView);
+sfxBtn.addEventListener("click", () => {
+  state.sfxOn = !state.sfxOn;
+  sfxBtn.textContent = state.sfxOn ? "SFX: ON" : "SFX: OFF";
+  sfxBtn.classList.toggle("active", state.sfxOn);
+});
+document.getElementById("hide-part-btn").addEventListener("click", () => hidePart());
+document.getElementById("show-all-btn").addEventListener("click", () => {
+  showAllParts();
+  playBeep(780, 0.06);
+  showToast("All Parts Visible");
+});
+document.getElementById("upload-btn").addEventListener("click", () => document.getElementById("file-input").click());
+document.getElementById("file-input").addEventListener("change", (e) => {
+  if (e.target.files && e.target.files[0]) handleFileDrop(e.target.files[0]);
+});
+
+window.addEventListener("dragover", (e) => { e.preventDefault(); dropOverlay.classList.add("show"); });
+window.addEventListener("dragleave", (e) => { if (e.target === dropOverlay) dropOverlay.classList.remove("show"); });
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropOverlay.classList.remove("show");
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file) handleFileDrop(file);
+});
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---- Main Animation Loop ----
+let frameCount = 0;
+let fpsLast = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+
+  if (state.cameraOn && handLandmarker && webcamEl.readyState >= 2) {
+    if (webcamEl.currentTime !== lastVideoTime) {
+      lastVideoTime = webcamEl.currentTime;
+      const ts = now > lastDetectTs ? now : lastDetectTs + 1;
+      lastDetectTs = ts;
+      try {
+        const res = handLandmarker.detectForVideo(webcamEl, ts);
+        processHands(res.landmarks || []);
+      } catch (_) {}
+    }
+  }
+
+  state.explodeCurrent += (state.explodeTarget - state.explodeCurrent) * 0.14;
+  state.scaleCurrent += (state.scaleTarget - state.scaleCurrent) * 0.14;
+  holoPivot.scale.setScalar(state.scaleCurrent);
+
+  for (const m of interactableMeshes) {
+    if (m.userData.basePos && m.userData.explodeVec) {
+      m.position.copy(m.userData.basePos).addScaledVector(m.userData.explodeVec, state.explodeCurrent);
+    }
+    // Keep foreground slice subtle at 0% explode so the photo is razor-sharp, then emerge smoothly
+    if (m.userData.isFgSlice && m.material && m.material.opacity !== undefined) {
+      m.material.opacity = state.explodeCurrent < 0.03 ? 0.0 : Math.min(0.95, 0.25 + state.explodeCurrent * 0.75);
+    }
+  }
+
+  if (!state.locked) {
+    holoPivot.rotation.y += state.velY;
+    holoPivot.rotation.x = Math.max(-1.35, Math.min(1.35, holoPivot.rotation.x + state.velX));
+    state.velY = state.velY * 0.94 + 0.0022 * 0.06;
+    state.velX *= 0.92;
+  }
+
+  floorRing1.rotation.z += 0.004;
+  floorRing2.rotation.z -= 0.0025;
+  starField.rotation.y += 0.0005;
+
+  controls.update();
+  renderer.render(scene, camera);
+
+  frameCount++;
+  if (now - fpsLast >= 600) {
+    fpsBadge.textContent = `${Math.round((frameCount * 1000) / (now - fpsLast))} FPS`;
+    frameCount = 0;
+    fpsLast = now;
+  }
+}
+
+// ---- Boot ----
+await refreshModelsList();
+await loadModelById("arc_reactor");
+connectSSE();
+animate();
+toggleCamera(true);
+</script>
+</body>
+</html>
